@@ -102,7 +102,10 @@ def test_canonical_1c_names():
     assert canonical_employee_name("Ибодуллоев Шохжахон") == "Ibodullaev Shoxijaxon"
     assert canonical_employee_name("Анваров Даврбек") == "Anvarov Daurbek"
     assert tsd_credit_employee("Анваров Даврбек") == CANONICAL_PULAT
+    assert tsd_credit_employee("А Даврбек") == CANONICAL_PULAT
+    assert tsd_credit_employee("ТСД А Даврбек") == CANONICAL_PULAT
     assert tsd_credit_employee("Зайниддинов Диёрбек") == CANONICAL_ABDULLO
+    assert tsd_credit_employee("З Диёрбек") == CANONICAL_ABDULLO
 
 
 def test_sum_completed_schet_lines():

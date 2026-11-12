@@ -163,6 +163,9 @@ DIYORBEK_NAME_KEYS: frozenset[str] = frozenset(
         "зайниддинов диёрбек",
         "диёрбек",
         "диербек",
+        "з диёрбек",
+        "з диербек",
+        "тсд з диёрбек",
     }
 )
 
@@ -275,6 +278,13 @@ SHORT_NAME_ALIASES: dict[str, str] = {
     "ибодуллоев шохжахон": CANONICAL_SHOXIJAXON,
     "ибодуллаев шохжахон": CANONICAL_SHOXIJAXON,
     "анваров даврбек": CANONICAL_DAURBEK,
+    "а даврбек": CANONICAL_DAURBEK,
+    "даврбек": CANONICAL_DAURBEK,
+    "даурбек": CANONICAL_DAURBEK,
+    "тсд а даврбек": CANONICAL_DAURBEK,
+    "з диёрбек": CANONICAL_DIYORBEK,
+    "з диербек": CANONICAL_DIYORBEK,
+    "тсд з диёрбек": CANONICAL_DIYORBEK,
     "тохиров муслим": "Toxirov Muslimbek",
     "тохиров муслимбек": "Toxirov Muslimbek",
     "равшанов зиёдулло": "Ravshanov Ziyodullo",
