@@ -9,8 +9,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from dmboard_parse import (
+    login_retry_seconds,
     parse_board,
     parse_executors,
+    parse_login_flash,
     parse_task_spec,
     spec_comment,
     spec_wait,
@@ -122,3 +124,10 @@ def test_taken_and_done_text():
     assert "Daurbek" not in daurbek_taken
     diyor_done = format_done_message(parse_board(BOARD)[2], spec, "Зайниддинов Диёрбек")
     assert "Mustafoev Abdullo закончил сборку" in diyor_done
+
+
+def test_login_lockout_backoff():
+    html = '<div class="flash flash-err">Учётная запись заблокирована. Повторите через 14 мин.</div>'
+    flash = parse_login_flash(html)
+    assert "заблокирована" in flash
+    assert login_retry_seconds(flash, 401) == 14 * 60 + 30

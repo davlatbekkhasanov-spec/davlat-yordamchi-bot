@@ -59,6 +59,13 @@ def _blank(value: str | None) -> str:
     return text
 
 
+_FLASH_RE = re.compile(
+    r'class="[^"]*flash[^"]*"[^>]*>(.*?)</(?:div|p|span)>',
+    re.I | re.S,
+)
+_LOCK_MIN_RE = re.compile(r"через\s+(\d+)\s*мин", re.I)
+
+
 def parse_login_fields(html_text: str) -> dict[str, str]:
     fields: dict[str, str] = {}
     for m in _INPUT_RE.finditer(html_text or ""):
@@ -68,6 +75,24 @@ def parse_login_fields(html_text: str) -> dict[str, str]:
             continue
         fields[name] = attrs.get("value", "")
     return fields
+
+
+def parse_login_flash(html_text: str) -> str:
+    m = _FLASH_RE.search(html_text or "")
+    return _plain(m.group(1)) if m else ""
+
+
+def login_retry_seconds(flash: str, status: int) -> int:
+    if not flash and status < 400:
+        return 0
+    m = _LOCK_MIN_RE.search(flash or "")
+    if m:
+        return max(60, int(m.group(1)) * 60 + 30)
+    if "заблок" in (flash or "").lower():
+        return 15 * 60
+    if status in (401, 403):
+        return 5 * 60
+    return 60
 
 
 def parse_board(html_text: str) -> list[dict[str, Any]]:

@@ -13,9 +13,11 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from dmboard_parse import (
+    login_retry_seconds,
     parse_board,
     parse_executors,
     parse_login_fields,
+    parse_login_flash,
     parse_task_spec,
     spec_assembly,
     spec_comment,
@@ -60,6 +62,12 @@ def ensure_dmboard_schema(conn) -> None:
     conn.commit()
 
 
+class DmboardLoginError(RuntimeError):
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message)
+        self.retry_after = max(30, int(retry_after))
+
+
 class DmboardClient:
     def __init__(self, base: str, login: str, password: str) -> None:
         self.base = base.rstrip("/")
@@ -77,6 +85,7 @@ class DmboardClient:
             self._session = aiohttp.ClientSession(
                 cookie_jar=aiohttp.CookieJar(),
                 timeout=aiohttp.ClientTimeout(total=25),
+                headers={"User-Agent": "yordamchi-dmboard/1.5"},
             )
         return self._session
 
@@ -89,18 +98,30 @@ class DmboardClient:
         fields = parse_login_fields(html_text)
         payload = dict(fields)
         payload["login"] = self.login
-        payload["username"] = self.login
         payload["password"] = self.password
+        csrf = payload.get("csrf_token") or ""
+        headers = {
+            "Referer": f"{self.base}/login",
+            "Origin": self.base,
+        }
+        if csrf:
+            headers["X-CSRF-Token"] = csrf
         async with s.post(
             f"{self.base}/login",
             data=payload,
             allow_redirects=True,
+            headers=headers,
         ) as resp:
             body = await resp.text()
-            if resp.status >= 400:
-                raise RuntimeError(f"DMBoard login HTTP {resp.status}")
-            if 'name="password"' in body and "csrf_token" in body and "Войти" in body:
-                raise RuntimeError("DMBoard login rejected")
+            flash = parse_login_flash(body)
+            if resp.status >= 400 or (
+                'name="password"' in body and "csrf_token" in body and "Войти" in body
+            ):
+                wait = login_retry_seconds(flash, resp.status)
+                raise DmboardLoginError(
+                    flash or f"DMBoard login HTTP {resp.status}",
+                    retry_after=wait,
+                )
 
     async def fetch_board(self) -> str:
         s = self._sess()
@@ -362,14 +383,15 @@ async def start_dmboard_watcher(
         await bot.send_message(group_id, text, parse_mode="HTML", disable_web_page_preview=True)
 
     seeded = False
+    logged_in = False
     try:
-        try:
-            await client.ensure_login()
-            log.info("DMBoard login ok, poll every %ss", POLL_SEC)
-        except Exception:
-            log.exception("DMBoard first login failed; will retry")
         while True:
+            wait = POLL_SEC
             try:
+                if not logged_in:
+                    await client.ensure_login()
+                    logged_in = True
+                    log.info("DMBoard login ok, poll every %ss", POLL_SEC)
                 html_text = await client.fetch_board()
                 cards = parse_board(html_text)
                 seeded = await process_snapshot(
@@ -385,8 +407,12 @@ async def start_dmboard_watcher(
                 )
             except asyncio.CancelledError:
                 raise
+            except DmboardLoginError as exc:
+                logged_in = False
+                wait = exc.retry_after
+                log.warning("DMBoard login failed: %s; wait %ss", exc, wait)
             except Exception:
                 log.exception("DMBoard poll failed")
-            await asyncio.sleep(POLL_SEC)
+            await asyncio.sleep(wait)
     finally:
         await client.close()
