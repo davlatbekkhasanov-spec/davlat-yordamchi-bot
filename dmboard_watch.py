@@ -84,7 +84,7 @@ class DmboardClient:
     def _sess(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(
-                cookie_jar=aiohttp.DummyCookieJar(),
+                cookie_jar=aiohttp.CookieJar(unsafe=True),
                 timeout=aiohttp.ClientTimeout(total=25),
                 headers={
                     "User-Agent": (
@@ -137,20 +137,30 @@ class DmboardClient:
         async with s.post(
             f"{self.base}/login",
             data=payload,
-            allow_redirects=True,
+            allow_redirects=False,
             headers=headers,
         ) as resp:
-            body = await resp.text()
+            self._store_cookies(resp)
+            if resp.status in (301, 302, 303, 307, 308):
+                nxt = resp.headers.get("Location") or "/"
+                if nxt.startswith("/"):
+                    nxt = f"{self.base}{nxt}"
+                async with s.get(nxt, headers=self._auth_headers()) as landed:
+                    self._store_cookies(landed)
+                    body = await landed.text()
+                    status = landed.status
+            else:
+                body = await resp.text()
+                status = resp.status
             flash = parse_login_flash(body)
-            if resp.status >= 400 or (
+            if status >= 400 or (
                 'name="password"' in body and "csrf_token" in body and "Войти" in body
             ):
-                wait = login_retry_seconds(flash, resp.status)
+                wait = login_retry_seconds(flash, status if status >= 400 else 401)
                 raise DmboardLoginError(
-                    flash or f"DMBoard login HTTP {resp.status}",
+                    flash or f"DMBoard login HTTP {status}",
                     retry_after=wait,
                 )
-            self._store_cookies(resp)
 
     async def fetch_board(self) -> str:
         s = self._sess()
