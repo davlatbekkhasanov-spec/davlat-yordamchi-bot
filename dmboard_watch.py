@@ -57,12 +57,12 @@ TSD_PICKERS = (
     CANONICAL_BEHZOD,
 )
 FREE_LIST_LABELS = {
-    "Ravshanov Oxunjon": "Сборка — Ravshanov Oxunjon",
-    "Ravshanov Ziyodullo": "Сборка — Ravshanov Ziyodullo",
-    CANONICAL_PULAT: "Сборка — Rajabboev Pulat",
-    CANONICAL_SHOXIJAXON: "Места хранения — Ibodullaev Shoxijaxon",
-    CANONICAL_ABDULLO: "Места хранения — Mustafoev Abdullo",
-    "Toxirov Muslimbek": "Проверка сборки — Toxirov Muslimbek",
+    "Ravshanov Oxunjon": "Сборщик — Ravshanov Oxunjon",
+    "Ravshanov Ziyodullo": "Сборщик — Ravshanov Ziyodullo",
+    CANONICAL_PULAT: "Сборщик — Rajabboev Pulat",
+    CANONICAL_SHOXIJAXON: "Кладовщик мест хранения — Ibodullaev Shoxijaxon",
+    CANONICAL_ABDULLO: "Кладовщик мест хранения — Mustafoev Abdullo",
+    "Toxirov Muslimbek": "Контролёр — Toxirov Muslimbek",
     "Sagdullaev Yunus": "Оператор — Sagdullaev Yunus",
     CANONICAL_DILNOZA: "Оператор — Azatova Dilnoza",
     CANONICAL_BEHZOD: "Вакансия",
