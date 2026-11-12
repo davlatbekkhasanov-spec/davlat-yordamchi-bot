@@ -74,6 +74,7 @@ class DmboardClient:
         self.login = login
         self.password = password
         self._session: aiohttp.ClientSession | None = None
+        self._cookies: dict[str, str] = {}
 
     async def close(self) -> None:
         if self._session and not self._session.closed:
@@ -83,16 +84,40 @@ class DmboardClient:
     def _sess(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(
-                cookie_jar=aiohttp.CookieJar(),
+                cookie_jar=aiohttp.DummyCookieJar(),
                 timeout=aiohttp.ClientTimeout(total=25),
-                headers={"User-Agent": "yordamchi-dmboard/1.5"},
+                headers={
+                    "User-Agent": (
+                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    ),
+                    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                },
             )
         return self._session
 
+    def _store_cookies(self, resp: aiohttp.ClientResponse) -> None:
+        for raw in resp.headers.getall("Set-Cookie", []):
+            pair = raw.split(";", 1)[0].strip()
+            if "=" not in pair:
+                continue
+            name, value = pair.split("=", 1)
+            self._cookies[name.strip()] = value.strip()
+
+    def _auth_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
+        headers = dict(extra or {})
+        if self._cookies:
+            headers["Cookie"] = "; ".join(
+                f"{name}={value}" for name, value in self._cookies.items()
+            )
+        return headers
+
     async def ensure_login(self) -> None:
         s = self._sess()
+        self._cookies = {}
         async with s.get(f"{self.base}/login") as resp:
             html_text = await resp.text()
+            self._store_cookies(resp)
         if 'name="password"' not in html_text and "csrf_token" not in html_text:
             return
         fields = parse_login_fields(html_text)
@@ -100,10 +125,13 @@ class DmboardClient:
         payload["login"] = self.login
         payload["password"] = self.password
         csrf = payload.get("csrf_token") or ""
-        headers = {
-            "Referer": f"{self.base}/login",
-            "Origin": self.base,
-        }
+        headers = self._auth_headers(
+            {
+                "Referer": f"{self.base}/login",
+                "Origin": self.base,
+                "Content-Type": "application/x-www-form-urlencoded",
+            }
+        )
         if csrf:
             headers["X-CSRF-Token"] = csrf
         async with s.post(
@@ -122,14 +150,21 @@ class DmboardClient:
                     flash or f"DMBoard login HTTP {resp.status}",
                     retry_after=wait,
                 )
+            self._store_cookies(resp)
 
     async def fetch_board(self) -> str:
         s = self._sess()
-        async with s.get(f"{self.base}/fragments/board") as resp:
+        async with s.get(
+            f"{self.base}/fragments/board", headers=self._auth_headers()
+        ) as resp:
             text = await resp.text()
+            self._store_cookies(resp)
             if resp.status in (401, 403) or 'name="password"' in text:
                 await self.ensure_login()
-                async with s.get(f"{self.base}/fragments/board") as resp2:
+                async with s.get(
+                    f"{self.base}/fragments/board", headers=self._auth_headers()
+                ) as resp2:
+                    self._store_cookies(resp2)
                     if resp2.status >= 400:
                         raise RuntimeError(f"DMBoard board HTTP {resp2.status}")
                     return await resp2.text()
@@ -139,10 +174,16 @@ class DmboardClient:
 
     async def fetch_task(self, uid: str) -> str:
         s = self._sess()
-        async with s.get(f"{self.base}/tasks/{uid}") as resp:
+        async with s.get(
+            f"{self.base}/tasks/{uid}", headers=self._auth_headers()
+        ) as resp:
+            self._store_cookies(resp)
             if resp.status in (401, 403):
                 await self.ensure_login()
-                async with s.get(f"{self.base}/tasks/{uid}") as resp2:
+                async with s.get(
+                    f"{self.base}/tasks/{uid}", headers=self._auth_headers()
+                ) as resp2:
+                    self._store_cookies(resp2)
                     return await resp2.text()
             return await resp.text()
 
