@@ -346,6 +346,12 @@ async def start_dmboard_watcher(
     login = (os.getenv("DMBOARD_LOGIN") or "").strip()
     password = (os.getenv("DMBOARD_PASSWORD") or "").strip()
     enabled = (os.getenv("DMBOARD_ENABLED") or "1").strip() not in ("0", "false", "no")
+    log.info(
+        "DMBoard watcher start enabled=%s login=%s base=%s",
+        enabled,
+        bool(login),
+        DMBOARD_BASE,
+    )
     if not enabled or not login or not password:
         log.info("DMBoard watcher off (set DMBOARD_LOGIN and DMBOARD_PASSWORD)")
         return
@@ -357,8 +363,11 @@ async def start_dmboard_watcher(
 
     seeded = False
     try:
-        await client.ensure_login()
-        log.info("DMBoard login ok, poll every %ss", POLL_SEC)
+        try:
+            await client.ensure_login()
+            log.info("DMBoard login ok, poll every %ss", POLL_SEC)
+        except Exception:
+            log.exception("DMBoard first login failed; will retry")
         while True:
             try:
                 html_text = await client.fetch_board()
