@@ -31,6 +31,7 @@ from cross_bot_hub import (
     build_appendix_lines_async,
     fetch_latest_by_bot,
     fetch_merged_latest_by_bot,
+    hub_conn,
     hub_db_lock,
     hub_events_for_day,
     ensure_hub_seed,
@@ -67,6 +68,7 @@ from employee_photos import (
 )
 from employee_tg_map import TG_EMPLOYEE, canonical_employee_name, resolve_owner_tg_id, resolve_tg_id, tg_ids_for_employee
 from hub_ingest import start_ingest_server
+from dmboard_watch import ensure_dmboard_schema, start_dmboard_watcher
 from admin_status import (
     BTN_ADMIN_EMP_REPORT,
     BTN_ADMIN_PHOTO,
@@ -155,7 +157,7 @@ if not TOKEN:
 
 if not os.getenv("RAILWAY_ENVIRONMENT") and not os.getenv("ALLOW_LOCAL_YORDAMCHI"):
     raise RuntimeError(
-        "Yordamchi bot faqat Railway da ishlashi kerak.\n"
+        "Бот-помощник faqat Railway da ishlashi kerak.\n"
         "Notebookda python bot.py ishga tushirmang — ma'lumotlar aralashadi.\n"
         "Dev uchun: ALLOW_LOCAL_YORDAMCHI=1"
     )
@@ -212,9 +214,9 @@ EMPLOYEES = [
     "Sagdullaev Yunus",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",
-    "Samadov To'lqin",
+    "Anvarov Daurbek",
     "Shernazarov Tolib",
-    "Ruziboev Sindor",
+    "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
     "Mustafoev Abdullo",
@@ -228,27 +230,70 @@ CATEGORIES = [
     "Счет ТСД",
     "Маркеровка",
     "АРМ диспетчер",
-    "Исправление пересортицы",
+    "Проверка сборки",
     "Переоценка",
     "Пересчет товаров",
     "Места хр"
 ]
 
-# Qo'lda kiritish faqat shu kategoriyalar uchun.
-# «Места хр», «Пересчет товаров», «Приход» — cross-bot (hub) orqali keladi.
+CAT_LEGACY_RENAME = {
+    "Исправление пересортицы": "Проверка сборки",
+}
+
+# Qo'lda kiritish — hubdan keladiganlar chiqarib tashlanadi.
+# «Проверка сборки» hisobchi botdan.
 MANUAL_INPUT_CATEGORIES = [
-    c for c in CATEGORIES if c not in ("Места хр", "Пересчет товаров", "Приход", "Маркеровка")
+    c
+    for c in CATEGORIES
+    if c not in (
+        "Места хр",
+        "Пересчет товаров",
+        "Приход",
+        "Маркеровка",
+        "Проверка сборки",
+        "Счет ТСД",
+    )
 ]
 
-HUB_ONLY_CATEGORIES = frozenset(c for c in CATEGORIES if c not in MANUAL_INPUT_CATEGORIES) | frozenset({"Фасовка"})
+HUB_ONLY_CATEGORIES = frozenset(c for c in CATEGORIES if c not in MANUAL_INPUT_CATEGORIES) | frozenset(
+    {"Фасовка", "Исправление пересортицы"}
+)
+
+
+def canonical_category(name: str | None) -> str:
+    raw = (name or "").strip()
+    return CAT_LEGACY_RENAME.get(raw, raw)
 
 HUB_ONLY_HINTS: dict[str, str] = {
-    "Приход": "Prihod botida ishni tugatganda avtomatik tushadi.",
-    "Пересчет товаров": "Inventarizatsiya botida ishni tugatganda avtomatik tushadi.",
-    "Места хр": "Mesta botida ishni tugatganda avtomatik tushadi.",
-    "Маркеровка": "Markirovka botida rasm + «Yakunlash» qilganda avtomatik tushadi.",
-    "Фасовка": "Markirovka botida rasm + «Yakunlash» qilganda avtomatik tushadi (eski nom).",
+    "Приход": "Автоматически после завершения Прихода в боте учётчика.",
+    "Пересчет товаров": "Автоматически после завершения инвентаризации в боте учётчика.",
+    "Проверка сборки": "Автоматически после завершения Проверки сборки в боте учётчика.",
+    "Места хр": "Автоматически после завершения работы в боте мест хранения.",
+    "Маркеровка": "Автоматически после фото и «Завершить» в боте маркировки.",
+    "Счет ТСД": "Автоматически со строк закрытых заданий DMBoard (Счет+Расход).",
+    "Фасовка": "Автоматически после фото и «Завершить» в боте маркировки (старое имя).",
 }
+
+BTN_CANCEL = "❌ Отмена"
+CANCEL_TEXTS = frozenset({BTN_CANCEL, "❌ Бекор қилиш"})
+BTN_MORE_CAT = "➕ Ещё категория"
+MORE_CAT_TEXTS = frozenset({BTN_MORE_CAT, "➕ Яна категория"})
+BTN_DONE = "✅ Готово"
+DONE_TEXTS = frozenset({BTN_DONE, "✅ Якунлаш"})
+BTN_UNDO = "↩️ Отменить"
+UNDO_TEXTS = frozenset({BTN_UNDO, "↩️ Ундо"})
+BTN_TODAY = "📌 Сегодня"
+BTN_YDAY = "📌 Вчера"
+BTN_OTHER_DATE = "🗓 Другая дата"
+DATE_PICK_TEXTS = frozenset(
+    {BTN_TODAY, BTN_YDAY, BTN_OTHER_DATE, "📌 Бугун", "📌 Кеча", "🗓 Бошқа сана"}
+)
+BTN_ALL_EMP = "✅ Все сотрудники"
+ALL_EMP_TEXTS = frozenset({BTN_ALL_EMP, "✅ Ҳамма ходим"})
+BTN_ALL_CAT = "✅ Все категории"
+ALL_CAT_TEXTS = frozenset({BTN_ALL_CAT, "✅ Ҳамма категория"})
+BTN_DEL_CONFIRM = "🗑 Подтверждаю удаление"
+DEL_CONFIRM_TEXTS = frozenset({BTN_DEL_CONFIRM, "🗑 Ўчиришни тасдиқлайман"})
 
 # PINлар (ходимларга берилади)
 EMPLOYEE_PINS = {
@@ -257,10 +302,11 @@ EMPLOYEE_PINS = {
     "Ravshanov Oxunjon": "3333",
     "Samadov To'lqin": "4444",
     "Shernazarov Tolib": "5555",
-    "Ruziboev Sindor": "6666",
+    "Azatova Dilnoza": "6666",
     "Ravshanov Ziyodullo": "7777",
     "Ibodullaev Shoxijaxon": "8888",
     "Mustafoev Abdullo": "9999",
+    "Zaynitdinov Diyorbek": "9999",
     "Rajabboev Pulat": "0000",
 }
 
@@ -277,62 +323,62 @@ dp = Dispatcher()
 # DB (SQLite hardening)
 # ============================================================
 
-conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
-conn.row_factory = sqlite3.Row
+conn = hub_conn
 cur = conn.cursor()
 
-cur.execute("PRAGMA journal_mode=WAL;")
-cur.execute("PRAGMA synchronous=NORMAL;")
-cur.execute("PRAGMA busy_timeout=30000;")
-conn.commit()
-
-db_lock = asyncio.Lock()
+_DB_RETRIES = 12
 
 
-def _db_retry(fn, *, retries: int = 8):
+async def db_exec(query: str, params: tuple = ()):
     last: sqlite3.OperationalError | None = None
-    for attempt in range(retries):
-        try:
-            return fn()
-        except sqlite3.OperationalError as e:
-            last = e
-            if "locked" not in str(e).lower() or attempt >= retries - 1:
-                raise
-            import time
-
-            time.sleep(min(0.25, 0.02 * (2**attempt)))
+    for attempt in range(_DB_RETRIES):
+        async with hub_db_lock:
+            try:
+                cur.execute(query, params)
+                conn.commit()
+                return
+            except sqlite3.OperationalError as e:
+                last = e
+                if "locked" not in str(e).lower():
+                    raise
+        if attempt < _DB_RETRIES - 1:
+            await asyncio.sleep(min(0.5, 0.03 * (2**attempt)))
     if last:
         raise last
 
 
-async def db_exec(query: str, params: tuple = ()):
-    async with hub_db_lock:
-        async with db_lock:
-            def _run():
-                cur.execute(query, params)
-                conn.commit()
-
-            _db_retry(_run)
-
-
 async def db_fetchone(query: str, params: tuple = ()):
-    async with hub_db_lock:
-        async with db_lock:
-            def _run():
+    last: sqlite3.OperationalError | None = None
+    for attempt in range(_DB_RETRIES):
+        async with hub_db_lock:
+            try:
                 cur.execute(query, params)
                 return cur.fetchone()
-
-            return _db_retry(_run)
+            except sqlite3.OperationalError as e:
+                last = e
+                if "locked" not in str(e).lower():
+                    raise
+        if attempt < _DB_RETRIES - 1:
+            await asyncio.sleep(min(0.5, 0.03 * (2**attempt)))
+    if last:
+        raise last
 
 
 async def db_fetchall(query: str, params: tuple = ()):
-    async with hub_db_lock:
-        async with db_lock:
-            def _run():
+    last: sqlite3.OperationalError | None = None
+    for attempt in range(_DB_RETRIES):
+        async with hub_db_lock:
+            try:
                 cur.execute(query, params)
                 return cur.fetchall()
-
-            return _db_retry(_run)
+            except sqlite3.OperationalError as e:
+                last = e
+                if "locked" not in str(e).lower():
+                    raise
+        if attempt < _DB_RETRIES - 1:
+            await asyncio.sleep(min(0.5, 0.03 * (2**attempt)))
+    if last:
+        raise last
 
 
 # Tables
@@ -376,6 +422,7 @@ CREATE TABLE IF NOT EXISTS monthly_plans (
 cur.execute("CREATE INDEX IF NOT EXISTS idx_reports_period_emp_cat ON reports(period, employee, category)")
 cur.execute("CREATE INDEX IF NOT EXISTS idx_reports_day_emp_cat ON reports(day, employee, category)")
 cur.execute("CREATE INDEX IF NOT EXISTS idx_reports_tgid_created ON reports(tg_id, created_at)")
+ensure_dmboard_schema(conn)
 init_photo_schema(conn)
 _photo_boot = bootstrap_employee_photos(conn)
 init_ranking_schema(conn)
@@ -404,13 +451,19 @@ async def seed_pins():
 
 
 async def migrate_legacy_employee_links():
-    """Eski ismlar va tg_id → joriy xodimlar (Pulat / Shoxijaxon)."""
+    """Eski ismlar va tg_id → joriy xodimlar (Pulat / Shoxijaxon / Dilnoza)."""
     from employee_registry import (
+        ABDULLO_TG_ID,
+        CANONICAL_ABDULLO,
+        CANONICAL_DILNOZA,
         CANONICAL_PULAT,
         CANONICAL_SHOXIJAXON,
+        DILNOZA_TG_ID,
         OZODBEK_DISPLAY_NAMES,
         PULAT_TG_ID,
         SHOXIJAXON_TG_ID,
+        SINDOR_DISPLAY_NAMES,
+        SINDOR_LEGACY_TG_ID,
         TUVALOV_DISPLAY_NAMES,
     )
 
@@ -454,6 +507,44 @@ async def migrate_legacy_employee_links():
         "UPDATE employee_links SET employee = ? WHERE employee LIKE 'Yadullaev%'",
         (CANONICAL_SHOXIJAXON,),
     )
+    from employee_registry import CANONICAL_DAURBEK, DAURBEK_TG_ID, TULQIN_LEGACY_TG_ID
+
+    tulqin_names = (
+        "Samadov To'lqin",
+        "Samadov Tulqin",
+        "Samadov Tolqin",
+    )
+    for old in tulqin_names:
+        await db_exec(
+            "UPDATE reports SET employee = ? WHERE employee = ?",
+            (CANONICAL_DAURBEK, old),
+        )
+        await db_exec(
+            "UPDATE monthly_plans SET employee = ? WHERE employee = ?",
+            (CANONICAL_DAURBEK, old),
+        )
+        await db_exec(
+            "UPDATE employee_pins SET employee = ? WHERE employee = ?",
+            (CANONICAL_DAURBEK, old),
+        )
+        await db_exec(
+            "UPDATE employee_links SET employee = ? WHERE employee = ?",
+            (CANONICAL_DAURBEK, old),
+        )
+    await db_exec(
+        "UPDATE reports SET tg_id = ? WHERE tg_id = ?",
+        (DAURBEK_TG_ID, TULQIN_LEGACY_TG_ID),
+    )
+    await db_exec(
+        "UPDATE cross_bot_events SET tg_id = ? WHERE tg_id = ?",
+        (DAURBEK_TG_ID, TULQIN_LEGACY_TG_ID),
+    )
+    await db_exec("DELETE FROM employee_links WHERE tg_id = ?", (TULQIN_LEGACY_TG_ID,))
+    await db_exec(
+        "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
+        (DAURBEK_TG_ID, CANONICAL_DAURBEK),
+    )
+
     await db_exec(
         "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
         (SHOXIJAXON_TG_ID, CANONICAL_SHOXIJAXON),
@@ -462,6 +553,141 @@ async def migrate_legacy_employee_links():
         "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
         (PULAT_TG_ID, CANONICAL_PULAT),
     )
+    await db_exec(
+        "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
+        (ABDULLO_TG_ID, CANONICAL_ABDULLO),
+    )
+
+    for old in SINDOR_DISPLAY_NAMES:
+        await db_exec(
+            "UPDATE reports SET employee = ? WHERE employee = ?",
+            (CANONICAL_DILNOZA, old),
+        )
+        await db_exec(
+            "UPDATE monthly_plans SET employee = ? WHERE employee = ?",
+            (CANONICAL_DILNOZA, old),
+        )
+        await db_exec(
+            "UPDATE employee_pins SET employee = ? WHERE employee = ?",
+            (CANONICAL_DILNOZA, old),
+        )
+        await db_exec(
+            "UPDATE employee_links SET employee = ? WHERE employee = ?",
+            (CANONICAL_DILNOZA, old),
+        )
+    await db_exec(
+        "UPDATE reports SET tg_id = ? WHERE tg_id = ?",
+        (DILNOZA_TG_ID, SINDOR_LEGACY_TG_ID),
+    )
+    await db_exec(
+        "UPDATE cross_bot_events SET tg_id = ? WHERE tg_id = ?",
+        (DILNOZA_TG_ID, SINDOR_LEGACY_TG_ID),
+    )
+    await db_exec(
+        "DELETE FROM employee_links WHERE tg_id = ?",
+        (SINDOR_LEGACY_TG_ID,),
+    )
+    await db_exec(
+        "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
+        (DILNOZA_TG_ID, CANONICAL_DILNOZA),
+    )
+
+    from employee_registry import LEGACY_TG_ID_MAP
+
+    for old, new in LEGACY_TG_ID_MAP.items():
+        if old == SINDOR_LEGACY_TG_ID:
+            continue
+        await db_exec(
+            "UPDATE reports SET tg_id = ? WHERE tg_id = ?",
+            (int(new), int(old)),
+        )
+        await db_exec("DELETE FROM employee_links WHERE tg_id = ?", (int(old),))
+
+
+async def migrate_legacy_categories():
+    for old, new in CAT_LEGACY_RENAME.items():
+        await db_exec(
+            "UPDATE reports SET category = ? WHERE category = ?",
+            (new, old),
+        )
+        await db_exec(
+            "UPDATE monthly_plans SET category = ? WHERE category = ?",
+            (new, old),
+        )
+
+
+async def split_replacement_history():
+    """Diyorbek/Behzod ochkolarini Abdullo/Pulat kartasidan ajratish (qaytish kunidan oldin)."""
+    from employee_registry import (
+        ABDULLO_TG_ID,
+        BEHZOD_LEGACY_TG_ID,
+        CANONICAL_ABDULLO,
+        CANONICAL_BEHZOD,
+        CANONICAL_DIYORBEK,
+        CANONICAL_PULAT,
+        DIYORBEK_LEGACY_TG_ID,
+        PULAT_TG_ID,
+        REPLACEMENT_HISTORY_FROM,
+        RETURN_DAY_ISO,
+    )
+
+    await db_exec(
+        """
+        UPDATE reports
+           SET employee = ?, tg_id = ?
+         WHERE employee = ?
+           AND day >= ? AND day < ?
+        """,
+        (
+            CANONICAL_DIYORBEK,
+            DIYORBEK_LEGACY_TG_ID,
+            CANONICAL_ABDULLO,
+            REPLACEMENT_HISTORY_FROM,
+            RETURN_DAY_ISO,
+        ),
+    )
+    await db_exec(
+        """
+        UPDATE reports
+           SET employee = ?
+         WHERE employee = ?
+           AND day >= ? AND day < ?
+        """,
+        (
+            CANONICAL_BEHZOD,
+            CANONICAL_PULAT,
+            REPLACEMENT_HISTORY_FROM,
+            RETURN_DAY_ISO,
+        ),
+    )
+    await db_exec(
+        """
+        UPDATE cross_bot_events
+           SET tg_id = ?
+         WHERE tg_id = ?
+           AND day >= ? AND day < ?
+        """,
+        (
+            DIYORBEK_LEGACY_TG_ID,
+            ABDULLO_TG_ID,
+            REPLACEMENT_HISTORY_FROM,
+            RETURN_DAY_ISO,
+        ),
+    )
+    await db_exec(
+        """
+        UPDATE cross_bot_events
+           SET tg_id = ?
+         WHERE tg_id = ?
+           AND day >= ? AND day < ?
+        """,
+        (
+            BEHZOD_LEGACY_TG_ID,
+            PULAT_TG_ID,
+            REPLACEMENT_HISTORY_FROM,
+            RETURN_DAY_ISO,
+        ),
+    )
 
 
 # ============================================================
@@ -469,7 +695,7 @@ async def migrate_legacy_employee_links():
 # ============================================================
 
 def categories_kb(user_id: int | None = None):
-    rows = [[KeyboardButton(text=c)] for c in MANUAL_INPUT_CATEGORIES] + [[KeyboardButton(text="❌ Бекор қилиш")]]
+    rows = [[KeyboardButton(text=c)] for c in MANUAL_INPUT_CATEGORIES] + [[KeyboardButton(text=BTN_CANCEL)]]
     if user_id and is_admin(user_id):
         rows.append([KeyboardButton(text=BTN_ADMIN_STATUS), KeyboardButton(text=BTN_PREVIEW_REPORT)])
         rows.append([KeyboardButton(text=BTN_ADMIN_EMP_REPORT), KeyboardButton(text=BTN_ADMIN_PHOTO)])
@@ -480,8 +706,8 @@ def categories_kb(user_id: int | None = None):
 
 def after_save_kb(user_id: int | None = None):
     rows = [
-        [KeyboardButton(text="➕ Яна категория"), KeyboardButton(text="✅ Якунлаш")],
-        [KeyboardButton(text="↩️ Ундо"), KeyboardButton(text="❌ Бекор қилиш")],
+        [KeyboardButton(text=BTN_MORE_CAT), KeyboardButton(text=BTN_DONE)],
+        [KeyboardButton(text=BTN_UNDO), KeyboardButton(text=BTN_CANCEL)],
         [KeyboardButton(text=BTN_PREVIEW_REPORT)],
     ]
     if user_id and is_admin(user_id):
@@ -492,8 +718,8 @@ def after_save_kb(user_id: int | None = None):
 def delete_date_kb():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="📌 Бугун"), KeyboardButton(text="📌 Кеча")],
-            [KeyboardButton(text="🗓 Бошқа сана"), KeyboardButton(text="❌ Бекор қилиш")]
+            [KeyboardButton(text=BTN_TODAY), KeyboardButton(text=BTN_YDAY)],
+            [KeyboardButton(text=BTN_OTHER_DATE), KeyboardButton(text=BTN_CANCEL)]
         ],
         resize_keyboard=True
     )
@@ -501,20 +727,20 @@ def delete_date_kb():
 def employees_kb(with_all: bool = False):
     kb = [[KeyboardButton(text=e)] for e in EMPLOYEES]
     if with_all:
-        kb.append([KeyboardButton(text="✅ Ҳамма ходим")])
-    kb.append([KeyboardButton(text="❌ Бекор қилиш")])
+        kb.append([KeyboardButton(text=BTN_ALL_EMP)])
+    kb.append([KeyboardButton(text=BTN_CANCEL)])
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
 def delete_category_kb():
     kb = [[KeyboardButton(text=c)] for c in CATEGORIES]
-    kb.append([KeyboardButton(text="✅ Ҳамма категория")])
-    kb.append([KeyboardButton(text="❌ Бекор қилиш")])
+    kb.append([KeyboardButton(text=BTN_ALL_CAT)])
+    kb.append([KeyboardButton(text=BTN_CANCEL)])
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
 def confirm_kb():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="🗑 Ўчиришни тасдиқлайман"), KeyboardButton(text="❌ Бекор қилиш")]
+            [KeyboardButton(text=BTN_DEL_CONFIRM), KeyboardButton(text=BTN_CANCEL)]
         ],
         resize_keyboard=True
     )
@@ -537,16 +763,35 @@ _INTAKE_SKIP_TEXTS = frozenset(
         BTN_PENALTY,
         BTN_ADJ_CONFIRM,
         BTN_ALL_EMPLOYEES,
-        "✅ Ҳамма ходим",
-        "✅ Ҳамма категория",
-        "➕ Яна категория",
-        "✅ Якунлаш",
-        "↩️ Ундо",
+        BTN_ALL_EMP,
+        BTN_ALL_CAT,
+        BTN_MORE_CAT,
+        BTN_DONE,
+        BTN_UNDO,
+        BTN_CANCEL,
         "❌ Бекор қилиш",
+        BTN_TODAY,
+        BTN_YDAY,
+        BTN_OTHER_DATE,
         "📌 Бугун",
         "📌 Кеча",
         "🗓 Бошқа сана",
+        BTN_DEL_CONFIRM,
         "🗑 Ўчиришни тасдиқлайман",
+        "📊 Tizim holati",
+        "👁 Hisobot ko'rish",
+        "👥 Xodim hisoboti",
+        "📷 Xodim rasmi",
+        "🏆 Reyting",
+        "📈 Kaizen tahlil",
+        "✅ Тасдиқлаш",
+        "✅ Ҳамма ходим",
+        "✅ Ҳамма категория",
+        "✅ Якунлаш",
+        "↩️ Ундо",
+        "➕ Яна категория",
+        "➕ Бонус очко",
+        "➖ Жарима очко",
     }
     | set(EMPLOYEES)
     | set(CATEGORIES)
@@ -608,14 +853,14 @@ def get_period_key(d: date | None = None) -> str:
 
 def motivational(delta: int) -> str:
     if delta >= 10:
-        return "🔥 Зўр! Бугун темп жуда баланд!"
+        return "🔥 Отлично! Сегодня темп очень высокий!"
     if delta >= 1:
-        return "👏 Жуда яхши! Кечагидан юқори!"
+        return "👏 Очень хорошо! Выше, чем вчера!"
     if delta == 0:
-        return "💪 Барқарор! Озгина босим берсак, янада зўр бўлади!"
+        return "💪 Стабильно! Ещё чуть давления — и будет ещё лучше!"
     if delta <= -10:
-        return "🫶 Ҳеч гап йўқ. Бугун сал пастроқ, эртага қайтариб оламиз!"
-    return "🙂 Бугун сал камроқ. Руҳни туширмаймиз — темпни яна ошириб кетамиз!"
+        return "🫶 Ничего страшного. Сегодня чуть ниже — завтра наверстаем!"
+    return "🙂 Сегодня чуть меньше. Не сдаёмся — снова поднимем темп!"
 
 def box(lines: list[str], title: str | None = None) -> str:
     lines = [html.escape("" if x is None else str(x)) for x in lines]
@@ -659,7 +904,7 @@ async def send_period_points_breakdown(ref: date, period: str) -> None:
         png = await render_period_breakdown_png(period, ref, rows)
         await safe_ranking_send_png(
             png,
-            caption=f"📊 Ochko jadvali · {period} · {ref.isoformat()}",
+            caption=f"📊 Таблица очков · {period} · {ref.isoformat()}",
         )
     except Exception:
         logging.exception("Period ochko PNG xato, matn fallback")
@@ -734,10 +979,10 @@ async def broadcast_daily_ranking(day_iso: str | None = None, *, force: bool = F
     except Exception:
         logging.exception("Reyting PNG xato, matn fallback")
         lines = format_ranking_lines(period, ref, leaders, active)
-        await safe_ranking_send(box(lines, title="🏆 PERIOD REYTING"))
+        await safe_ranking_send(box(lines, title="🏆 РЕЙТИНГ ЗА ПЕРИОД"))
     await send_period_points_breakdown(ref, period)
     await mark_ranking_sent(db_exec, send_key)
-    logging.info("Period reyting yuborildi: %s / %s (%s faol)", period, send_key, active)
+    logging.info("Рейтинг периода отправлен: %s / %s (%s faol)", period, send_key, active)
     return True
 
 
@@ -886,10 +1131,10 @@ async def build_report_png_for_user(uid: int, emp: str, agg: dict[str, int]) -> 
             yday_total += await sum_day(yday_iso, emp, cat)
 
     if yday_total == 0:
-        overall_text = "Кеча маълумот йўқ. Бугун яхши старт! 💪"
+        overall_text = "За вчера данных нет. Сегодня — хороший старт! 💪"
     else:
         overall_delta = today_total - yday_total
-        overall_text = f"Кечага нисбатан: {overall_delta:+d}. {motivational(overall_delta)}"
+        overall_text = f"К вчерашнему: {overall_delta:+d}. {motivational(overall_delta)}"
 
     avatar = await get_employee_photo(uid, employee=emp)
     adj = await day_adjustment_net(db_fetchone, today_iso, emp)
@@ -923,22 +1168,22 @@ async def send_report_preview(message: Message, *, demo: bool = False) -> None:
     if demo:
         png = await render_demo_preview_png()
         card = build_demo_card_data()
-        note = "📎 Namuna (demo). Haqiqiy hisobot — kategoriya kiritib 👁 bosing."
+        note = "📎 Образец (демо). Реальный отчёт — введите категорию и нажмите 👁."
     else:
         state = user_state.get(uid, {})
         emp = state.get("employee") or await get_linked_employee(uid)
         if not emp:
-            await message.answer("Avval /link va /start bosing.")
+            await message.answer("Сначала выполните /link и /start.")
             return
         agg = await _session_agg(uid, emp, state)
         built = await build_report_png_for_user(uid, emp, agg)
         if not built:
             png = await render_demo_preview_png()
             card = build_demo_card_data()
-            note = "⚠️ Hali ma'lumot yo'q — namuna ko'rinishi. Kategoriya qo'shing yoki /preview_demo"
+            note = "⚠️ Пока нет данных — показан образец. Добавьте категорию или /preview_demo"
         else:
             png, card = built
-            note = f"👁 Preview · {emp} · +{card.grand_total} ochko (guruhga hali yuborilmadi)"
+            note = f"👁 Предпросмотр · {emp} · +{card.grand_total} очков (в группу ещё не отправлено)"
     await message.answer_photo(
         BufferedInputFile(png, filename="preview.png"),
         caption=note,
@@ -946,7 +1191,7 @@ async def send_report_preview(message: Message, *, demo: bool = False) -> None:
     domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
     if domain:
         url = domain if domain.startswith("http") else f"https://{domain}"
-        await message.answer(f"🌐 Brauzerda namuna: {url}/preview")
+        await message.answer(f"🌐 Образец в браузере: {url}/preview")
 
 
 # DB query helpers
@@ -1045,11 +1290,11 @@ def fair_grade_from_totals(employee_total: int, totals: list[int]) -> tuple[str,
     totals: барча ходимларнинг total’и
     """
     if not totals:
-        return ("—", "Ҳали маълумот йўқ.")
+        return ("—", "Пока нет данных.")
     sorted_totals = sorted(totals)
     n = len(sorted_totals)
     if n == 1:
-        return ("A", "Яккасиз — яхши темп!")
+        return ("A", "Вы один — хороший темп!")
 
     # rank (0..n-1)
     rank = 0
@@ -1059,17 +1304,17 @@ def fair_grade_from_totals(employee_total: int, totals: list[int]) -> tuple[str,
     percentile = rank / n  # 0..1
 
     if employee_total == 0:
-        return ("D", "Бугун ҳали старт бўлмади. Бирта иш билан очиб кетамиз 💪")
+        return ("D", "Сегодня ещё нет старта. Откроем день хотя бы одной работой 💪")
 
     if percentile >= 0.90:
-        return ("A+", "Лидер! Шу темпни ушлаб турсак, жуда катта натижа бўлади 🔥")
+        return ("A+", "Лидер! Если удержим темп — будет отличный результат 🔥")
     if percentile >= 0.70:
-        return ("A", "Жуда яхши! Барқарорликни сақласак, лидерликка чиқасиз 👏")
+        return ("A", "Отлично! Сохраним стабильность — выйдете в лидеры 👏")
     if percentile >= 0.45:
-        return ("B", "Нормал темп. Озгина босим — натижа яна юқори бўлади 💪")
+        return ("B", "Нормальный темп. Ещё чуть давления — результат будет выше 💪")
     if percentile >= 0.25:
-        return ("C", "Ўртача. Ҳозирдан бир-икки йўналишни кучайтирсак, тез ўсиш бўлади 🙂")
-    return ("D", "Бугун пастроқ. Руҳни туширмаймиз — эртага қайтарамиз 🫶")
+        return ("C", "Средне. Усилим пару направлений — рост будет быстрее 🙂")
+    return ("D", "Сегодня ниже. Не сдаёмся — завтра наверстаем 🫶")
 
 
 # ============================================================
@@ -1083,25 +1328,25 @@ async def link_employee(message: Message):
 
     parts = message.text.strip().split()
     if len(parts) != 2:
-        await message.answer("✅ Уланиш учун: <b>/link 1234</b>", parse_mode="HTML")
+        await message.answer("✅ Для привязки: <b>/link 1234</b>", parse_mode="HTML")
         return
 
     pin = parts[1]
     row = await db_fetchone("SELECT employee FROM employee_pins WHERE pin = ?", (pin,))
     if not row:
-        await message.answer("❌ PIN нотўғри. Админдан PIN сўранг.")
+        await message.answer("❌ Неверный PIN. Запросите PIN у администратора.")
         return
 
     employee = canonical_employee_name(row["employee"])
     if employee not in EMPLOYEES:
-        await message.answer("❌ PIN eski xodimga bog'langan. Admindan yangi PIN so'rang.")
+        await message.answer("❌ PIN привязан к бывшему сотруднику. Запросите новый PIN у администратора.")
         return
     await db_exec(
         "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
         (message.from_user.id, employee)
     )
 
-    await message.answer(f"✅ Уланди: <b>{html.escape(employee)}</b>\nЭнди /start босинг.", parse_mode="HTML")
+    await message.answer(f"✅ Привязано: <b>{html.escape(employee)}</b>\nТеперь нажмите /start.", parse_mode="HTML")
 
 
 @dp.message(Command("start"))
@@ -1114,14 +1359,14 @@ async def start(message: Message):
     if not emp:
         if is_admin(uid):
             await message.answer(
-                "Сиз админсиз. PIN bilan ham ulanishingiz mumkin: <b>/link 1234</b>\n\n"
-                "Tizim holatini ko'rish uchun tugmani bosing 👇",
+                "Вы администратор. Можно также привязаться PIN: <b>/link 1234</b>\n\n"
+                "Нажмите кнопку, чтобы посмотреть состояние системы 👇",
                 parse_mode="HTML",
                 reply_markup=admin_status_kb(),
             )
         else:
             await message.answer(
-                "Сиз ҳали уланмагансиз.\nАдмин берган PIN билан уланинг:\n<b>/link 1234</b>",
+                "Вы ещё не привязаны.\nПривяжитесь PIN, который дал администратор:\n<b>/link 1234</b>",
                 parse_mode="HTML",
                 reply_markup=ReplyKeyboardRemove(),
             )
@@ -1133,9 +1378,9 @@ async def start(message: Message):
     except Exception:
         logging.debug("Hub sync on /start skipped", exc_info=True)
     await message.answer(
-        f"✅ Салом, <b>{html.escape(emp)}</b>!\n📌 Категорияни танланг:",
+        f"✅ Здравствуйте, <b>{html.escape(emp)}</b>!\n📌 Выберите категорию:",
         parse_mode="HTML",
-        reply_markup=categories_kb(message.from_user.id)
+        reply_markup=categories_kb(message.from_user.id),
     )
 
 
@@ -1152,20 +1397,20 @@ async def cancel_cmd(message: Message):
     ):
         return
     user_state.pop(uid, None)
-    await message.answer("Бекор қилинди. /start", reply_markup=ReplyKeyboardRemove())
+    await message.answer("Отменено. /start", reply_markup=ReplyKeyboardRemove())
 
 
 # ============================================================
 # Admin: xodim rasmi (boshqa handlerlar oldin)
 # ============================================================
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_ADMIN_EMP_REPORT and is_admin(m.from_user.id))
+@dp.message(lambda m: is_private(m) and m.text in {BTN_ADMIN_EMP_REPORT, "👥 Xodim hisoboti"} and is_admin(m.from_user.id))
 async def admin_emp_report_start(message: Message):
     uid = message.from_user.id if message.from_user else 0
     user_state[uid] = {"admin_emp_report": {"step": "pick"}}
     await message.answer(
-        "👥 Qaysi xodimning <b>bugungi</b> hisobot kartochkasini ko'rmoqchisiz?\n"
-        "Faqat sizga yuboriladi (guruhga emas).",
+        "👥 Чью <b>сегодняшнюю</b> карточку отчёта показать?\n"
+        "Отправлю только вам (не в группу).",
         parse_mode="HTML",
         reply_markup=admin_emp_report_kb(EMPLOYEES),
     )
@@ -1176,16 +1421,16 @@ async def admin_emp_report_start(message: Message):
     and is_admin(m.from_user.id)
     and m.from_user
     and user_state.get(m.from_user.id, {}).get("admin_emp_report", {}).get("step") == "pick"
-    and m.text in (EMPLOYEES + [BTN_ALL_EMPLOYEES])
+    and m.text in (EMPLOYEES + list(ALL_EMP_TEXTS) + [BTN_ALL_EMPLOYEES])
 )
 async def admin_emp_report_pick(message: Message):
     uid = message.from_user.id if message.from_user else 0
     text = (message.text or "").strip()
     user_state.pop(uid, None)
 
-    if text == BTN_ALL_EMPLOYEES:
+    if text in ALL_EMP_TEXTS or text == BTN_ALL_EMPLOYEES:
         await message.answer(
-            f"⏳ {len(EMPLOYEES)} ta xodim hisoboti yuborilmoqda…",
+            f"⏳ Отправляю отчёты {len(EMPLOYEES)} сотрудников…",
             reply_markup=admin_status_kb(),
         )
         sent = 0
@@ -1200,7 +1445,7 @@ async def admin_emp_report_pick(message: Message):
             if ok:
                 sent += 1
             await asyncio.sleep(0.4)
-        await message.answer(f"✅ Tayyor: {sent}/{len(EMPLOYEES)} ta hisobot yuborildi.")
+        await message.answer(f"✅ Готово: отправлено {sent}/{len(EMPLOYEES)} отчётов.")
         return
 
     await send_one_employee_report(
@@ -1210,10 +1455,10 @@ async def admin_emp_report_pick(message: Message):
         build_report_png_for_user=build_report_png_for_user,
         today_local=today_local,
     )
-    await message.answer("👇 Boshqa xodim uchun yana tanlang yoki tugmalardan foydalaning.", reply_markup=admin_status_kb())
+    await message.answer("👇 Выберите другого сотрудника или воспользуйтесь кнопками.", reply_markup=admin_status_kb())
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_BONUS and is_admin(m.from_user.id))
+@dp.message(lambda m: is_private(m) and m.text in {BTN_BONUS, "➕ Бонус очко"} and is_admin(m.from_user.id))
 async def admin_bonus_start(message: Message):
     await handle_bonus_start(
         message,
@@ -1225,7 +1470,7 @@ async def admin_bonus_start(message: Message):
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_PENALTY and is_admin(m.from_user.id))
+@dp.message(lambda m: is_private(m) and m.text in {BTN_PENALTY, "➖ Жарима очко"} and is_admin(m.from_user.id))
 async def admin_penalty_start(message: Message):
     await handle_penalty_start(
         message,
@@ -1268,7 +1513,7 @@ async def admin_adj_points(message: Message):
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_ADJ_CONFIRM and is_admin(m.from_user.id))
+@dp.message(lambda m: is_private(m) and m.text in {BTN_ADJ_CONFIRM, "✅ Тасдиқлаш"} and is_admin(m.from_user.id))
 async def admin_adj_confirm(message: Message):
     await handle_adj_confirm(
         message,
@@ -1287,7 +1532,7 @@ async def admin_adj_confirm(message: Message):
 
 @dp.message(
     lambda m: is_private(m)
-    and m.text == "❌ Бекор қилиш"
+    and m.text in CANCEL_TEXTS
     and is_admin(m.from_user.id)
     and m.from_user
     and "admin_rank_adj" in user_state.get(m.from_user.id, {})
@@ -1301,7 +1546,7 @@ async def admin_adj_cancel_btn(message: Message):
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_ADMIN_PHOTO and is_admin(m.from_user.id))
+@dp.message(lambda m: is_private(m) and m.text in {BTN_ADMIN_PHOTO, "📷 Xodim rasmi"} and is_admin(m.from_user.id))
 async def admin_photo_start(message: Message):
     await start_photo_upload(message, EMPLOYEES)
 
@@ -1320,8 +1565,8 @@ async def admin_photo_flow(message: Message):
         return
     if st.get("step") == "employee" and message.photo:
         await message.answer(
-            "Avval ro'yxatdan xodimni tanlang.\n"
-            "Ism bosilgach «Endi rasm yuboring» degan xabar chiqishi kerak."
+            "Сначала выберите сотрудника из списка.\n"
+            "После нажатия имени должно появиться «Теперь отправьте фото»."
         )
         return
     if message.photo and await handle_photo_upload(
@@ -1332,7 +1577,7 @@ async def admin_photo_flow(message: Message):
     ):
         return
     if st.get("step") == "upload" and message.text:
-        await message.answer("📷 Endi rasm yuboring (foto file).")
+        await message.answer("📷 Теперь отправьте фото (файл изображения).")
         return
     if message.text:
         await handle_photo_employee_pick(
@@ -1345,47 +1590,55 @@ async def admin_photo_flow(message: Message):
 
 @dp.message(
     lambda m: is_private(m)
-    and m.text == "❌ Бекор қилиш"
+    and m.text in CANCEL_TEXTS
     and not (m.from_user and m.from_user.id in admin_photo_state)
 )
 async def cancel_btn(message: Message):
     uid = message.from_user.id if message.from_user else 0
     user_state.pop(uid, None)
     kb = admin_status_kb() if is_admin(uid) else ReplyKeyboardRemove()
-    await message.answer("Бекор қилинди.", reply_markup=kb)
+    await message.answer("Отменено.", reply_markup=kb)
 
 
 # ============================================================
 # Категория -> Сон (ГУРУҲГА СПАМ ЙЎҚ)
 # ============================================================
 
-@dp.message(lambda m: is_private(m) and m.text in HUB_ONLY_CATEGORIES)
+@dp.message(
+    lambda m: is_private(m)
+    and canonical_category(m.text) in HUB_ONLY_CATEGORIES
+    and not (
+        user_state.get(m.from_user.id if m.from_user else 0, {}).get("admin_delete", {}).get("step")
+        == "category"
+    )
+)
 async def hub_only_category(message: Message):
-    hint = HUB_ONLY_HINTS.get(message.text or "", "")
+    cat = canonical_category(message.text)
+    hint = HUB_ONLY_HINTS.get(cat, "")
     await message.answer(
-        "❗ Бу категорияни ёрдамчи ботдан қўлда киритиш ёпилган.\n"
+        "❗ Эту категорию нельзя вводить вручную в боте-помощнике.\n"
         f"{hint}\n\n"
-        "Agar ish botida tugatgan bo'lsangiz, /start bosing — ma'lumot yangilanadi.\n"
+        "Если уже завершили в рабочем боте, нажмите /start — данные обновятся.\n"
         "Admin: /synccategories",
         reply_markup=categories_kb(message.from_user.id),
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text in MANUAL_INPUT_CATEGORIES)
+@dp.message(lambda m: is_private(m) and canonical_category(m.text) in MANUAL_INPUT_CATEGORIES)
 async def select_category(message: Message):
     state = user_state.get(message.from_user.id)
     if not state:
-        await message.answer("Аввал /start босинг.")
+        await message.answer("Сначала нажмите /start.")
         return
-    state["category"] = message.text
-    await message.answer("✍️ Рақам киритинг (фақат сон):", reply_markup=ReplyKeyboardRemove())
+    state["category"] = canonical_category(message.text)
+    await message.answer("✍️ Введите число (только цифры):", reply_markup=ReplyKeyboardRemove())
 
 
 @dp.message(lambda m: is_private(m) and m.text and m.text.isdigit())
 async def save_number(message: Message):
     state = user_state.get(message.from_user.id)
     if not state or "employee" not in state or "category" not in state:
-        await message.answer("Аввал /start босинг.")
+        await message.answer("Сначала нажмите /start.")
         return
 
     emp = state["employee"]
@@ -1393,8 +1646,8 @@ async def save_number(message: Message):
     if cat not in MANUAL_INPUT_CATEGORIES:
         state.pop("category", None)
         await message.answer(
-            "❗ Бу категорияни ёрдамчи ботдан қўлда киритиш ёпилган.\n"
-            "Маълумот иш ботларидан автоматик ҳисобга олинади.",
+            "❗ Эту категорию нельзя вводить вручную в боте-помощнике.\n"
+            "Данные учитываются автоматически из рабочих ботов.",
             reply_markup=categories_kb(message.from_user.id),
         )
         return
@@ -1406,10 +1659,22 @@ async def save_number(message: Message):
     period = get_period_key(today)
     now_iso = datetime.now().isoformat(timespec="seconds")
 
-    await db_exec("""
-        INSERT INTO reports(day, period, tg_id, employee, category, value, created_at)
-        VALUES (?,?,?,?,?,?,?)
-    """, (today_iso, period, message.from_user.id, emp, cat, add_val, now_iso))
+    try:
+        await db_exec(
+            """
+            INSERT INTO reports(day, period, tg_id, employee, category, value, created_at)
+            VALUES (?,?,?,?,?,?,?)
+            """,
+            (today_iso, period, message.from_user.id, emp, cat, add_val, now_iso),
+        )
+    except sqlite3.OperationalError as e:
+        if "locked" in str(e).lower():
+            await message.answer(
+                "⏳ База временно занята. Подождите 5–10 секунд и отправьте число снова.",
+                reply_markup=categories_kb(message.from_user.id),
+            )
+            return
+        raise
 
     today_sum = await sum_day(today_iso, emp, cat)
     period_sum = await sum_period(period, emp, cat)
@@ -1417,53 +1682,53 @@ async def save_number(message: Message):
     if await day_has_any(yday_iso, emp, cat):
         yday_sum = await sum_day(yday_iso, emp, cat)
         delta = today_sum - yday_sum
-        ytxt = f"Кечага: {delta:+d}"
+        ytxt = f"К вчерашнему: {delta:+d}"
         mot_delta = delta
     else:
-        ytxt = "Кеча: киритилмаган"
+        ytxt = "Вчера: не введено"
         mot_delta = 0
 
     plan = await get_plan(period, emp, cat)
     if plan and plan > 0:
         pct = int((period_sum / plan) * 100)
         left = max(plan - period_sum, 0)
-        plan_txt = f"План: {period_sum}/{plan} ({pct}%) | Қолди: {left}"
+        plan_txt = f"План: {period_sum}/{plan} ({pct}%) | Осталось: {left}"
     else:
-        plan_txt = "План: қўйилмаган"
+        plan_txt = "План: не задан"
 
     state.setdefault("session", []).append({"category": cat, "added": add_val})
     state.pop("category", None)
 
     await message.answer(
-        f"✅ Сақланди.\n"
+        f"✅ Сохранено.\n"
         f"🧩 {cat}\n"
-        f"Бугун жами: <b>{today_sum}</b> ({ytxt})\n"
-        f"Период (2-сана): <b>{period_sum}</b>\n"
+        f"Итого сегодня: <b>{today_sum}</b> ({ytxt})\n"
+        f"Период (со 2-го числа): <b>{period_sum}</b>\n"
         f"{plan_txt}\n\n"
         f"{motivational(mot_delta)}\n"
-        f"Энди нима қиламиз?",
+        f"Что дальше?",
         parse_mode="HTML",
         reply_markup=after_save_kb(message.from_user.id)
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == "➕ Яна категория")
+@dp.message(lambda m: is_private(m) and m.text in MORE_CAT_TEXTS)
 async def again_category(message: Message):
     state = user_state.get(message.from_user.id)
     if not state:
-        await message.answer("Аввал /start босинг.")
+        await message.answer("Сначала нажмите /start.")
         return
     await message.answer(
-        "📌 Категорияни танланг:",
+        "📌 Выберите категорию:",
         reply_markup=categories_kb(message.from_user.id),
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == "✅ Якунлаш")
+@dp.message(lambda m: is_private(m) and m.text in DONE_TEXTS)
 async def finalize_report(message: Message):
     state = user_state.get(message.from_user.id)
     if not state or not state.get("session"):
-        await message.answer("❗ Ҳали ҳеч нарса киритилмаган. /start", reply_markup=ReplyKeyboardRemove())
+        await message.answer("❗ Пока ничего не введено. /start", reply_markup=ReplyKeyboardRemove())
         return
 
     emp = state["employee"]
@@ -1489,10 +1754,10 @@ async def finalize_report(message: Message):
             yday_total += await sum_day(yday_iso, emp, cat)
 
     if yday_total == 0:
-        overall_text = "Кеча маълумот йўқ. Бугун яхши старт! 💪"
+        overall_text = "За вчера данных нет. Сегодня — хороший старт! 💪"
     else:
         overall_delta = today_total - yday_total
-        overall_text = f"Кечага нисбатан: {overall_delta:+d}. {motivational(overall_delta)}"
+        overall_text = f"К вчерашнему: {overall_delta:+d}. {motivational(overall_delta)}"
 
     tg_id = message.from_user.id if message.from_user else 0
 
@@ -1512,9 +1777,9 @@ async def finalize_report(message: Message):
 
     if not sent_card:
         lines = [
-            f"📅 Сана: {today_iso}",
-            f"👤 Ходим: {emp}",
-            f"🗓 Период (2-сана): {period}",
+            f"📅 Дата: {today_iso}",
+            f"👤 Сотрудник: {emp}",
+            f"🗓 Период (со 2-го числа): {period}",
             "",
         ]
         for cat in CATEGORIES:
@@ -1528,29 +1793,29 @@ async def finalize_report(message: Message):
                 delta = t_sum - y_sum
                 ytxt = f"{delta:+d}"
             else:
-                ytxt = "йўқ"
+                ytxt = "нет"
             lines.append(f"• {cat}:  +{added}")
-            lines.append(f"  Бугун: {t_sum} | Период: {p_sum} | Кеча: {ytxt}")
+            lines.append(f"  Сегодня: {t_sum} | Период: {p_sum} | Вчера: {ytxt}")
         lines.append("")
-        lines.append(f"⭐ Энг кучли йўналиш: {best_cat} (+{best_add})")
-        lines.append(f"🔥 Умумий баҳо: {overall_text}")
+        lines.append(f"⭐ Сильнейшее направление: {best_cat} (+{best_add})")
+        lines.append(f"🔥 Общая оценка: {overall_text}")
         tg_set = tg_ids_for_employee(emp, employee_tg_map=await employee_tg_map())
         if tg_set:
             lines.extend(await build_appendix_lines_async(tg_set, today_iso))
-        await safe_report_send(box(lines, title="КУНЛИК ҲИСОБОТ (ЯКУН)"), private_fallback=tg_id)
+        await safe_report_send(box(lines, title="ЕЖЕДНЕВНЫЙ ОТЧЁТ (ИТОГ)"), private_fallback=tg_id)
 
     if REPORT_TO_GROUP:
-        done_note = "✅ Якунланди. Hisobot guruhga yuborildi. /start bilan yangi hisobot."
+        done_note = "✅ Готово. Отчёт отправлен в группу. Новый отчёт — /start."
     else:
         done_note = (
-            f"✅ Якунlandi. Hisobot admin lichkasiga yuborildi "
+            f"✅ Готово. Отчёт отправлен в личку администратора "
             f"(ID {REPORT_ADMIN_DM_ID})."
         )
     await message.answer(done_note, reply_markup=ReplyKeyboardRemove())
     user_state.pop(message.from_user.id, None)
 
 
-@dp.message(lambda m: is_private(m) and m.text == "↩️ Ундо")
+@dp.message(lambda m: is_private(m) and m.text in UNDO_TEXTS)
 async def undo_btn(message: Message):
     await undo_cmd(message)
 
@@ -1566,7 +1831,7 @@ async def me_cmd(message: Message):
 
     emp = await get_linked_employee(message.from_user.id)
     if not emp:
-        await message.answer("Аввал /link билан уланинг.")
+        await message.answer("Сначала привяжитесь через /link.")
         return
 
     today = date.today()
@@ -1575,9 +1840,9 @@ async def me_cmd(message: Message):
     period = get_period_key(today)
 
     lines = [
-        f"👤 Ходим: {emp}",
-        f"📅 Бугун: {today_iso} | Кеча: {yday_iso}",
-        f"🗓 Период (2-сана): {period}",
+        f"👤 Сотрудник: {emp}",
+        f"📅 Сегодня: {today_iso} | Вчера: {yday_iso}",
+        f"🗓 Период (со 2-го): {period}",
         ""
     ]
 
@@ -1589,12 +1854,12 @@ async def me_cmd(message: Message):
         if await day_has_any(yday_iso, emp, cat):
             y = await sum_day(yday_iso, emp, cat)
             d = t - y
-            ytxt = f"кечага {d:+d}"
+            ytxt = f"к вчерашнему {d:+d}"
         else:
-            ytxt = "кеча йўқ"
-        lines.append(f"• {cat}: бугун {t} ({ytxt}) | период {p}")
+            ytxt = "вчера нет"
+        lines.append(f"• {cat}: сегодня {t} ({ytxt}) | период {p}")
 
-    await message.answer(box(lines, title="МЕНИНГ СТАТИСТИКАМ"), parse_mode="HTML")
+    await message.answer(box(lines, title="МОЯ СТАТИСТИКА"), parse_mode="HTML")
 
 
 # ============================================================
@@ -1608,7 +1873,7 @@ async def undo_cmd(message: Message):
 
     emp = await get_linked_employee(message.from_user.id)
     if not emp:
-        await message.answer("Аввал /link билан уланинг.")
+        await message.answer("Сначала привяжитесь через /link.")
         return
 
     row = await db_fetchone("""
@@ -1619,7 +1884,7 @@ async def undo_cmd(message: Message):
         LIMIT 1
     """, (message.from_user.id,))
     if not row:
-        await message.answer("❗ Бекор қилиш учун ёзув йўқ.")
+        await message.answer("❗ Нет записи для отмены.")
         return
 
     rid = row["id"]
@@ -1638,7 +1903,7 @@ async def undo_cmd(message: Message):
                 break
 
     await message.answer(
-        box([f"Бекор қилинди: {cat}", f"-{val} | {day_iso}", f"Вақт: {created_at}"], title="УНДО"),
+        box([f"Отменено: {cat}", f"-{val} | {day_iso}", f"Время: {created_at}"], title="ОТМЕНА ВВОДА"),
         parse_mode="HTML"
     )
 
@@ -1662,8 +1927,8 @@ async def status_cmd(message: Message):
         team_totals.append(await sum_day_total(today_iso, emp))
 
     blocks = []
-    blocks.append(f"📅 Сана: {today_iso}")
-    blocks.append(f"🗓 Период (2-сана): {period}")
+    blocks.append(f"📅 Дата: {today_iso}")
+    blocks.append(f"🗓 Период (со 2-го): {period}")
     blocks.append("")
 
     # ҳар ходим
@@ -1693,15 +1958,15 @@ async def status_cmd(message: Message):
                 best_cat = cat if v > 0 else None
 
         blocks.append(f"👤 {emp}")
-        blocks.append(f"Бугун жами: {total_today} | Баҳо: {grade}")
+        blocks.append(f"Итого сегодня: {total_today} | Оценка: {grade}")
         if best_cat:
-            blocks.append(f"⭐ Кучли йўналиш: {best_cat} ({best_val})")
+            blocks.append(f"⭐ Сильное направление: {best_cat} ({best_val})")
         blocks.extend(lines_emp)
-        blocks.append(f"Изоҳ: {comment}")
+        blocks.append(f"Комментарий: {comment}")
         blocks.append("")
 
     if len(blocks) <= 3:
-        blocks.append("Ҳали ҳеч кимдан маълумот киритилмаган.")
+        blocks.append("Пока никто не ввёл данные.")
 
     await message.answer(box(blocks, title="АДМИН СТАТУС"), parse_mode="HTML")
 
@@ -1716,16 +1981,16 @@ async def delete_start(message: Message):
         return
     if not is_private(message):
         # админга қулай: личкада ишлатсин
-        await message.answer("Бу командани личкада ишлатинг: /delete")
+        await message.answer("Используйте эту команду в личке: /delete")
         return
 
     user_state[message.from_user.id] = {
         "admin_delete": {"step": "date_choice"}
     }
-    await message.answer("Қайси санадаги хатони ўчирамиз?", reply_markup=delete_date_kb())
+    await message.answer("Ошибку за какую дату удаляем?", reply_markup=delete_date_kb())
 
 
-@dp.message(lambda m: is_private(m) and m.text in {"📌 Бугун", "📌 Кеча", "🗓 Бошқа сана"} )
+@dp.message(lambda m: is_private(m) and m.text in DATE_PICK_TEXTS )
 async def delete_date_pick(message: Message):
     st = user_state.get(message.from_user.id, {})
     ad = st.get("admin_delete")
@@ -1734,19 +1999,19 @@ async def delete_date_pick(message: Message):
     if not is_admin(message.from_user.id):
         return
 
-    if message.text == "📌 Бугун":
+    if message.text in {BTN_TODAY, "📌 Сегодня"}:
         day_iso = date.today().isoformat()
         ad["day"] = day_iso
         ad["step"] = "employee"
-        await message.answer(f"Сана танланди: {day_iso}\nҚайси ходимники?", reply_markup=employees_kb(with_all=True))
-    elif message.text == "📌 Кеча":
+        await message.answer(f"Дата выбрана: {day_iso}\nЧьи данные?", reply_markup=employees_kb(with_all=True))
+    elif message.text in {BTN_YDAY, "📌 Вчера"}:
         day_iso = (date.today() - timedelta(days=1)).isoformat()
         ad["day"] = day_iso
         ad["step"] = "employee"
-        await message.answer(f"Сана танланди: {day_iso}\nҚайси ходимники?", reply_markup=employees_kb(with_all=True))
+        await message.answer(f"Дата выбрана: {day_iso}\nЧьи данные?", reply_markup=employees_kb(with_all=True))
     else:
         ad["step"] = "date_manual"
-        await message.answer("Санани ёзинг (YYYY-MM-DD). Масалан: 2026-03-02", reply_markup=ReplyKeyboardRemove())
+        await message.answer("Введите дату (YYYY-MM-DD). Например: 2026-03-02", reply_markup=ReplyKeyboardRemove())
 
 
 @dp.message(lambda m: is_private(m) and m.text and parse_iso_date(m.text) is not None)
@@ -1761,12 +2026,12 @@ async def delete_date_manual(message: Message):
     day_iso = parse_iso_date(message.text)
     ad["day"] = day_iso
     ad["step"] = "employee"
-    await message.answer(f"Сана танланди: {day_iso}\nҚайси ходимники?", reply_markup=employees_kb(with_all=True))
+    await message.answer(f"Дата выбрана: {day_iso}\nЧьи данные?", reply_markup=employees_kb(with_all=True))
 
 
 @dp.message(
     lambda m: is_private(m)
-    and (m.text in EMPLOYEES or m.text == "✅ Ҳамма ходим")
+    and (m.text in EMPLOYEES or m.text in ALL_EMP_TEXTS)
     and not (m.from_user and m.from_user.id in admin_photo_state)
 )
 async def delete_employee_pick(message: Message):
@@ -1777,12 +2042,12 @@ async def delete_employee_pick(message: Message):
     if not is_admin(message.from_user.id):
         return
 
-    ad["employee"] = None if message.text == "✅ Ҳамма ходим" else message.text
+    ad["employee"] = None if message.text in ALL_EMP_TEXTS else message.text
     ad["step"] = "category"
-    await message.answer("Қайси категория? (ёки 'Ҳамма категория')", reply_markup=delete_category_kb())
+    await message.answer("Какая категория? (или «Все категории»)", reply_markup=delete_category_kb())
 
 
-@dp.message(lambda m: is_private(m) and (m.text in CATEGORIES or m.text == "✅ Ҳамма категория"))
+@dp.message(lambda m: is_private(m) and (canonical_category(m.text) in CATEGORIES or m.text in ALL_CAT_TEXTS))
 async def delete_category_pick(message: Message):
     st = user_state.get(message.from_user.id, {})
     ad = st.get("admin_delete")
@@ -1791,21 +2056,21 @@ async def delete_category_pick(message: Message):
     if not is_admin(message.from_user.id):
         return
 
-    ad["category"] = None if message.text == "✅ Ҳамма категория" else message.text
+    ad["category"] = None if message.text in ALL_CAT_TEXTS else canonical_category(message.text)
     ad["step"] = "confirm"
 
     day_iso = ad["day"]
-    emp = ad["employee"] or "ҲАММА ХОДИМ"
-    cat = ad["category"] or "ҲАММА КАТЕГОРИЯ"
+    emp = ad["employee"] or "ВСЕ СОТРУДНИКИ"
+    cat = ad["category"] or "ВСЕ КАТЕГОРИИ"
 
     await message.answer(
-        box([f"Сана: {day_iso}", f"Ходим: {emp}", f"Категория: {cat}", "", "Шу маълумот ўчирилсинми?"], title="ЎЧИРИШ ТАСДИҒИ"),
+        box([f"Дата: {day_iso}", f"Сотрудник: {emp}", f"Категория: {cat}", "", "Удалить эти данные?"], title="ПОДТВЕРЖДЕНИЕ УДАЛЕНИЯ"),
         parse_mode="HTML",
         reply_markup=confirm_kb()
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == "🗑 Ўчиришни тасдиқлайман")
+@dp.message(lambda m: is_private(m) and m.text in DEL_CONFIRM_TEXTS)
 async def delete_confirm(message: Message):
     st = user_state.get(message.from_user.id, {})
     ad = st.get("admin_delete")
@@ -1845,7 +2110,7 @@ async def delete_confirm(message: Message):
     await db_exec(q, tuple(params))
 
     await message.answer(
-        box([f"Ўчирилди: {before} та ёзув", f"Сана: {day_iso}", f"Ходим: {emp or 'ҲАММА'}", f"Категория: {cat or 'ҲАММА'}"], title="ТАЙЁР ✅"),
+        box([f"Удалено записей: {before}", f"Дата: {day_iso}", f"Сотрудник: {emp or 'ВСЕ'}", f"Категория: {cat or 'ВСЕ'}"], title="ГОТОВО ✅"),
         parse_mode="HTML",
         reply_markup=ReplyKeyboardRemove()
     )
@@ -1861,23 +2126,23 @@ async def del_quick(message: Message):
     if not is_admin(message.from_user.id):
         return
     if not is_private(message):
-        await message.answer("Бу командани личкада ишлатинг: /del YYYY-MM-DD | Employee | Category/ALL")
+        await message.answer("Используйте эту команду в личке: /del YYYY-MM-DD | Employee | Category/ALL")
         return
 
     txt = message.text.replace("/del", "", 1).strip()
     parts = [p.strip() for p in txt.split("|")] if "|" in txt else []
     if len(parts) < 2:
-        await message.answer("Формат:\n/del YYYY-MM-DD | Employee | Category/ALL\nМисол:\n/del 2026-03-02 | Rajabboev Pulat | Пересчет товаров")
+        await message.answer("Формат:\n/del YYYY-MM-DD | Employee | Category/ALL\nПример:\n/del 2026-03-02 | Rajabboev Pulat | Пересчет товаров")
         return
 
     day_iso = parse_iso_date(parts[0])
     if not day_iso:
-        await message.answer("❌ Сана нотўғри. YYYY-MM-DD бўлсин.")
+        await message.answer("❌ Неверная дата. Нужен формат YYYY-MM-DD.")
         return
 
     emp = parts[1]
     if emp != "ALL" and emp not in EMPLOYEES:
-        await message.answer("❌ Employee нотўғри. Ёки ALL ёзинг.")
+        await message.answer("❌ Неверный сотрудник. Или напишите ALL.")
         return
     emp_val = None if emp == "ALL" else emp
 
@@ -1886,11 +2151,11 @@ async def del_quick(message: Message):
         cat = parts[2]
         if cat == "ALL":
             cat_val = None
-        elif cat not in CATEGORIES:
-            await message.answer("❌ Category нотўғри. Ёки ALL ёзинг.")
+        elif canonical_category(cat) not in CATEGORIES:
+            await message.answer("❌ Неверная категория. Или напишите ALL.")
             return
         else:
-            cat_val = cat
+            cat_val = canonical_category(cat)
 
     count_q = "SELECT COUNT(*) AS c FROM reports WHERE day = ?"
     count_params = [day_iso]
@@ -1916,7 +2181,7 @@ async def del_quick(message: Message):
     await db_exec(q, tuple(params))
 
     await message.answer(
-        box([f"Ўчирилди: {before} та ёзув", f"Сана: {day_iso}", f"Ходим: {emp}", f"Категория: {parts[2] if len(parts)>=3 else 'ALL'}"], title="ТЕЗКОР /del ✅"),
+        box([f"Удалено записей: {before}", f"Дата: {day_iso}", f"Сотрудник: {emp}", f"Категория: {parts[2] if len(parts)>=3 else 'ALL'}"], title="БЫСТРОЕ /del ✅"),
         parse_mode="HTML"
     )
 
@@ -1940,26 +2205,26 @@ async def report_cmd(message: Message):
 
     lines = []
     if mode == "today":
-        lines.append(f"ҲИСОБОТ: БУГУН ({today_iso})")
+        lines.append(f"ОТЧЁТ: СЕГОДНЯ ({today_iso})")
         for emp in EMPLOYEES:
             total = await sum_day_total(today_iso, emp)
             if total:
                 lines.append(f"{emp}: {total}")
     elif mode == "yesterday":
-        lines.append(f"ҲИСОБОТ: КЕЧА ({yday_iso})")
+        lines.append(f"ОТЧЁТ: ВЧЕРА ({yday_iso})")
         for emp in EMPLOYEES:
             total = await sum_day_total(yday_iso, emp)
             if total:
                 lines.append(f"{emp}: {total}")
     else:
-        lines.append(f"ҲИСОБОТ: ПЕРИОД (2-сана) [{period}]")
+        lines.append(f"ОТЧЁТ: ПЕРИОД (со 2-го числа) [{period}]")
         for emp in EMPLOYEES:
             total = await sum_period_total(period, emp)
             if total:
                 lines.append(f"{emp}: {total}")
 
     if len(lines) == 1:
-        lines.append("Ҳали маълумот йўқ.")
+        lines.append("Пока нет данных.")
 
     await message.answer(box(lines, title="АДМИН /report"), parse_mode="HTML")
 
@@ -1979,11 +2244,11 @@ async def top_cmd(message: Message):
 
     totals = []
     if mode == "today":
-        key = f"БУГУН {today_iso}"
+        key = f"СЕГОДНЯ {today_iso}"
         for emp in EMPLOYEES:
             totals.append((emp, await sum_day_total(today_iso, emp)))
     elif mode == "yesterday":
-        key = f"КЕЧА {yday_iso}"
+        key = f"ВЧЕРА {yday_iso}"
         for emp in EMPLOYEES:
             totals.append((emp, await sum_day_total(yday_iso, emp)))
     else:
@@ -2001,12 +2266,12 @@ async def top_cmd(message: Message):
         lines.append(f"{i}) {emp}: {v}")
 
     lines.append("")
-    lines.append("🙂 ҚЎЛЛАБ-ҚУВВАТЛАШ (Bottom 5):")
+    lines.append("🙂 ПОДДЕРЖКА (Bottom 5):")
     for i, (emp, v) in enumerate(bottom5, 1):
         lines.append(f"{i}) {emp}: {v}")
 
     lines.append("")
-    lines.append("Изоҳ: паст натижа — ёмон дегани эмас. Мақсад: барқарор ўсиш 🤝")
+    lines.append("Комментарий: низкий результат — не значит «плохо». Цель: стабильный рост 🤝")
 
     await message.answer(box(lines, title="АДМИН /top"), parse_mode="HTML")
 
@@ -2039,13 +2304,13 @@ async def ranking_cmd(message: Message):
         sent = await broadcast_daily_ranking(day_iso, force=force)
     except Exception as e:
         logging.exception("Admin ranking xato")
-        await message.answer(f"❌ Xato: {html.escape(str(e))}", parse_mode="HTML")
+        await message.answer(f"❌ Ошибка: {html.escape(str(e))}", parse_mode="HTML")
         return
 
     if sent:
-        await message.answer(f"✅ Reyting yuborildi: {day_iso} → chat {ranking_chat_id()}")
+        await message.answer(f"✅ Рейтинг отправлен: {day_iso} → chat {ranking_chat_id()}")
     else:
-        await message.answer(f"ℹ️ {day_iso} uchun reyting allaqachon yuborilgan (--force bilan qayta yuboring).")
+        await message.answer(f"ℹ️ Рейтинг за {day_iso} уже отправлен (повторите с --force).")
 
 
 @dp.message(Command("leaders"))
@@ -2062,7 +2327,7 @@ async def leaders_cmd(message: Message):
 
     lines = []
     if mode == "today":
-        lines.append(f"ЛИДЕРЛАР: БУГУН ({today_iso})")
+        lines.append(f"ЛИДЕРЫ: СЕГОДНЯ ({today_iso})")
         for cat in CATEGORIES:
             best_emp, best_val = "—", 0
             for emp in EMPLOYEES:
@@ -2071,7 +2336,7 @@ async def leaders_cmd(message: Message):
                     best_val, best_emp = v, emp
             lines.append(f"{cat}: {best_emp} ({best_val})" if best_val > 0 else f"{cat}: —")
     else:
-        lines.append(f"ЛИДЕРЛАР: ПЕРИОД (2-сана) [{period}]")
+        lines.append(f"ЛИДЕРЫ: ПЕРИОД (со 2-го числа) [{period}]")
         for cat in CATEGORIES:
             best_emp, best_val = "—", 0
             for emp in EMPLOYEES:
@@ -2107,17 +2372,17 @@ async def stats_cmd(message: Message):
             strong_lines.append(f"{emp}: {best_cat} ({best_val})")
 
     lines = [
-        f"Период (2-сана): {period}",
-        f"Бугун: {today_iso} | Кеча: {yday_iso}",
+        f"Период (со 2-го числа): {period}",
+        f"Сегодня: {today_iso} | Вчера: {yday_iso}",
         ""
     ]
-    lines.append("📌 Период бўйича умумий (Top 10):")
+    lines.append("📌 Итого за период (Top 10):")
     for i, (emp, v) in enumerate(totals_sorted[:10], 1):
         lines.append(f"{i}) {emp}: {v}")
 
     lines.append("")
-    lines.append("⭐ Ким қаерда кучли (период):")
-    lines.extend(strong_lines if strong_lines else ["Ҳали маълумот йўқ."])
+    lines.append("⭐ Кто в чём силён (период):")
+    lines.extend(strong_lines if strong_lines else ["Пока нет данных."])
 
     await message.answer(box(lines, title="АДМИН /stats"), parse_mode="HTML")
 
@@ -2128,7 +2393,7 @@ async def stats_cmd(message: Message):
 
 @dp.message(Command("import", "importpaste"))
 async def import_metrics_cmd(message: Message):
-    """Admin: guruh ko'rsatkichlarini DB ga kiritish (period oxirigacha saqlanadi)."""
+    """Admin: показатели из группыni DB ga kiritish (period oxirigacha saqlanadi)."""
     if not is_private(message) or not is_admin(message.from_user.id):
         return
     uid = message.from_user.id if message.from_user else 0
@@ -2139,12 +2404,12 @@ async def import_metrics_cmd(message: Message):
 
     if not body.strip():
         await message.answer(
-            "📥 <b>Import</b> — guruh ko'rsatkichlari\n\n"
-            "Har qator (bir format):\n"
+            "📥 <b>Импорт</b> — показатели группы\n\n"
+            "Каждая строка (один формат):\n"
             "<code>2026-06-03|Mustafoev Abdullo|Приход|12</code>\n"
             "<code>03.06.2026  Ruziboev Sindor  Перемещение  +10</code>\n\n"
-            "Yoki CSV fayl yuboring (.csv).\n"
-            "Yoki matnni shu yerga yuboring: <code>/importpaste</code> + matn.",
+            "Или отправьте CSV-файл (.csv).\n"
+            "Или пришлите текст сюда: <code>/importpaste</code> + текст.",
             parse_mode="HTML",
             reply_markup=await keyboard_for_user(uid),
         )
@@ -2158,14 +2423,14 @@ async def import_metrics_cmd(message: Message):
     )
     if not rows:
         await message.answer(
-            "❌ Import bo'lmadi.\n" + "\n".join(errs[:15]),
+            "❌ Импорт не выполнен.\n" + "\n".join(errs[:15]),
             parse_mode="HTML",
         )
         return
     n = await insert_import_rows(db_exec, rows, tg_id=uid)
-    summary = f"✅ {n} ta yozuv kiritildi."
+    summary = f"✅ Внесено записей: {n}."
     if errs:
-        summary += f"\n⚠️ {len(errs)} xato:\n" + "\n".join(errs[:10])
+        summary += f"\n⚠️ Ошибок: {len(errs)}:\n" + "\n".join(errs[:10])
     await message.answer(summary, reply_markup=await keyboard_for_user(uid))
 
 
@@ -2192,16 +2457,16 @@ async def import_metrics_file(message: Message):
             default_day=today_local().isoformat(),
         )
         if not rows:
-            await message.answer("❌ CSV import xato.\n" + "\n".join(errs[:12]))
+            await message.answer("❌ Ошибка импорта CSV.\n" + "\n".join(errs[:12]))
             return
         n = await insert_import_rows(db_exec, rows, tg_id=uid)
-        msg = f"✅ CSV: {n} ta yozuv kiritildi."
+        msg = f"✅ CSV: внесено записей: {n}."
         if errs:
-            msg += f"\n⚠️ {len(errs)} xato."
+            msg += f"\n⚠️ Ошибок: {len(errs)}."
         await message.answer(msg, reply_markup=await keyboard_for_user(uid))
     except Exception as e:
         logging.exception("import csv")
-        await message.answer(f"❌ CSV xato: {html.escape(str(e))}", parse_mode="HTML")
+        await message.answer(f"❌ Ошибка CSV: {html.escape(str(e))}", parse_mode="HTML")
 
 
 @dp.message(Command("kirit", "forward"))
@@ -2211,12 +2476,12 @@ async def kirit_help_cmd(message: Message):
         return
     uid = message.from_user.id if message.from_user else 0
     await message.answer(
-        "📥 <b>Hisobot yuboring</b>\n\n"
-        "Guruhdan kartalarni <b>shu chatga</b> yuboring (forward yoki oddiy).\n"
-        "Har bir xabar <b>darhol DB ga</b> kiradi — /forwarddone kerak emas.\n\n"
-        "• Ombor, omborga, yuk, sklad, ishxona kartalari\n"
-        "• Kategoriya: <code>2026-06-03|Ism|Приход|12</code>\n\n"
-        "Tekshirish: /hubtoday · /backup",
+        "📥 <b>Отправьте отчёт</b>\n\n"
+        "Перешлите карточки из группы <b>в этот чат</b> (forward или обычным сообщением).\n"
+        "Каждое сообщение <b>сразу попадает в БД</b> — /forwarddone не нужен.\n\n"
+        "• Карточки Ombor, omborga, yuk, sklad, ishxona\n"
+        "• Категория: <code>2026-06-03|Ism|Приход|12</code>\n\n"
+        "Проверка: /hubtoday · /backup",
         parse_mode="HTML",
         reply_markup=await keyboard_for_user(uid),
     )
@@ -2239,12 +2504,12 @@ async def admin_auto_report_intake(message: Message):
     )
     if hub_items:
         merged = await _save_hub_items(hub_items)
-        lines = ["✅ <b>Saqlandi</b> (boshqa botlar):"]
+        lines = ["✅ <b>Сохранено</b> (другие боты):"]
         for row in merged[:6]:
             label = BOT_LABELS.get(row["bot_key"], row["bot_key"])
             lines.append(f"• {row['employee']} · {label} · {row['day']}")
         if len(merged) > 6:
-            lines.append(f"… +{len(merged) - 6} ta")
+            lines.append(f"… +{len(merged) - 6}")
         await message.answer(
             "\n".join(lines),
             parse_mode="HTML",
@@ -2260,9 +2525,9 @@ async def admin_auto_report_intake(message: Message):
     )
     if cat_rows:
         n = await insert_import_rows(db_exec, cat_rows, tg_id=uid)
-        msg = f"✅ <b>Kategoriya:</b> {n} ta yozuv kiritildi."
+        msg = f"✅ <b>Категория:</b> внесено записей: {n}."
         if cat_errs:
-            msg += f"\n⚠️ {len(cat_errs)} qator o'tkazib yuborildi."
+            msg += f"\n⚠️ Пропущено строк: {len(cat_errs)}."
         await message.answer(
             msg,
             parse_mode="HTML",
@@ -2283,7 +2548,7 @@ async def reset_today(message: Message):
         return
     today_iso = date.today().isoformat()
     await db_exec("DELETE FROM reports WHERE day = ?", (today_iso,))
-    await message.answer(box([f"Бугун: {today_iso}", "Маълумотлар 0 қилинди ✅"], title="RESET TODAY"), parse_mode="HTML")
+    await message.answer(box([f"Сегодня: {today_iso}", "Данные обнулены ✅"], title="RESET TODAY"), parse_mode="HTML")
 
 @dp.message(Command("reset_yesterday"))
 async def reset_yesterday(message: Message):
@@ -2291,7 +2556,7 @@ async def reset_yesterday(message: Message):
         return
     yday_iso = (date.today() - timedelta(days=1)).isoformat()
     await db_exec("DELETE FROM reports WHERE day = ?", (yday_iso,))
-    await message.answer(box([f"Кеча: {yday_iso}", "Маълумотлар 0 қилинди ✅"], title="RESET YESTERDAY"), parse_mode="HTML")
+    await message.answer(box([f"Вчера: {yday_iso}", "Данные обнулены ✅"], title="RESET YESTERDAY"), parse_mode="HTML")
 
 @dp.message(Command("reset_period"))
 async def reset_period(message: Message):
@@ -2299,14 +2564,14 @@ async def reset_period(message: Message):
         return
     period = get_period_key(date.today())
     await db_exec("DELETE FROM reports WHERE period = ?", (period,))
-    await message.answer(box([f"Период: {period}", "Маълумотлар 0 қилинди ✅"], title="RESET PERIOD"), parse_mode="HTML")
+    await message.answer(box([f"Период: {period}", "Данные обнулены ✅"], title="RESET PERIOD"), parse_mode="HTML")
 
 @dp.message(Command("reset_all"))
 async def reset_all(message: Message):
     if not is_admin(message.from_user.id):
         return
     await db_exec("DELETE FROM reports")
-    await message.answer(box(["Ҳамма маълумотлар ўчди ✅"], title="RESET ALL"), parse_mode="HTML")
+    await message.answer(box(["Все данные удалены ✅"], title="RESET ALL"), parse_mode="HTML")
 
 
 @dp.message(Command("setplan"))
@@ -2319,20 +2584,21 @@ async def setplan_cmd(message: Message):
     if len(parts) != 3:
         await message.answer(
             "Формат:\n<b>/setplan Employee | Category | Plan</b>\n"
-            "Мисол:\n<b>/setplan Ravshanov Oxunjon | Фото ТМЦ | 120</b>",
+            "Пример:\n<b>/setplan Ravshanov Oxunjon | Фото ТМЦ | 120</b>",
             parse_mode="HTML"
         )
         return
 
     emp, cat, plan_str = parts
     if emp not in EMPLOYEES:
-        await message.answer("❌ Employee нотўғри (рўйхатдагина бўлсин).")
+        await message.answer("❌ Неверный сотрудник (только из списка).")
         return
+    cat = canonical_category(cat)
     if cat not in CATEGORIES:
-        await message.answer("❌ Category нотўғри (рўйхатдагина бўлсин).")
+        await message.answer("❌ Неверная категория (только из списка).")
         return
     if not plan_str.isdigit():
-        await message.answer("❌ План фақат сон бўлсин.")
+        await message.answer("❌ План должен быть числом.")
         return
 
     plan_val = int(plan_str)
@@ -2359,8 +2625,8 @@ async def admin_status_cmd(message: Message):
         return
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>\n"
-            "Railway da ADMIN_IDS ga qo'shing.",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>\n"
+            "Добавьте его в ADMIN_IDS на Railway.",
             parse_mode="HTML",
         )
         return
@@ -2368,11 +2634,11 @@ async def admin_status_cmd(message: Message):
     await handle_admin_status(message, bot, reply_markup=await keyboard_for_user(uid))
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_ADMIN_STATUS)
+@dp.message(lambda m: is_private(m) and m.text in {BTN_ADMIN_STATUS, "📊 Tizim holati"})
 async def admin_status_btn(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
@@ -2380,34 +2646,34 @@ async def admin_status_btn(message: Message):
     await handle_admin_status(message, bot, reply_markup=await keyboard_for_user(uid))
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_ANALYTICS)
+@dp.message(lambda m: is_private(m) and m.text in {BTN_ANALYTICS, "📈 Kaizen tahlil"})
 @dp.message(Command("analytics"))
 @dp.message(Command("kaizen"))
 async def analytics_btn(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
     url = analytics_dashboard_url()
     if not url:
         await message.answer(
-            "📈 Analytics URL yo'q.\n"
-            "Railway: <code>RAILWAY_PUBLIC_DOMAIN</code> yoki <code>YORDAMCHI_HUB_URL</code>\n"
-            "va <code>YORDAMCHI_HUB_SECRET</code> sozlang.",
+            "📈 Нет URL аналитики.\n"
+            "Railway: задайте <code>RAILWAY_PUBLIC_DOMAIN</code> или <code>YORDAMCHI_HUB_URL</code>\n"
+            "и <code>YORDAMCHI_HUB_SECRET</code>.",
             parse_mode="HTML",
         )
         return
     uid = message.from_user.id if message.from_user else 0
     await message.answer(
-        "📈 <b>Kaizen tahlil paneli</b>\n\n"
-        "Brauzerda oching (faqat siz — maxfiy havola):\n"
+        "📈 <b>Панель анализа Kaizen</b>\n\n"
+        "Откройте в браузере (только вы — секретная ссылка):\n"
         f"<a href=\"{html.escape(url)}\">{html.escape(url)}</a>\n\n"
-        "• Смена матрицаси — ҳар бир ходим × рол\n"
-        "• 4 та диаграмма (тренд, рейтинг, Pareto, роллар)\n"
-        "• Kaizen: PDCA · Muda · рол қамрови · A/B/C harakatlar\n"
-        "• Период рейтинг · ходим бўйича coaching",
+        "• Матрица смены — каждый сотрудник × роль\n"
+        "• 4 диаграммы (тренд, рейтинг, Pareto, роли)\n"
+        "• Kaizen: PDCA · Muda · охват ролей · действия A/B/C\n"
+        "• Рейтинг за период · коучинг по сотрудникам",
         parse_mode="HTML",
         disable_web_page_preview=False,
         reply_markup=await keyboard_for_user(uid),
@@ -2420,16 +2686,16 @@ async def live_dashboard_cmd(message: Message):
     url = live_dashboard_url()
     if not url:
         await message.answer(
-            "📊 Jonli panel URL yo'q.\n"
-            "Railway: <code>RAILWAY_PUBLIC_DOMAIN</code> yoki <code>YORDAMCHI_HUB_URL</code>",
+            "📊 Нет URL живой панели.\n"
+            "Railway: <code>RAILWAY_PUBLIC_DOMAIN</code> или <code>YORDAMCHI_HUB_URL</code>",
             parse_mode="HTML",
         )
         return
     kb = _live_dashboard_kb(url, in_group=_is_group_chat(message.chat))
     await message.answer(
-        "📊 <b>Ombor jonli holati</b>\n\n"
-        "Kim hozir Mesta, Prihod, Invent, Yuk yoki Reysda ishlayapti — "
-        "barchasi bir panelda.",
+        "📊 <b>Склад — живое состояние</b>\n\n"
+        "Кто сейчас работает в Места хр, Приход, Пересчет, Юк или на рейсе — "
+        "всё на одной панели.",
         parse_mode="HTML",
         reply_markup=kb,
     )
@@ -2443,9 +2709,9 @@ def _is_group_chat(chat) -> bool:
 def _live_dashboard_kb(url: str, *, in_group: bool = False) -> InlineKeyboardMarkup:
     # Guruhda web_app tugmasi BUTTON_TYPE_INVALID — faqat URL ishlaydi
     if in_group:
-        btn = InlineKeyboardButton(text="📊 Jonli holat", url=url)
+        btn = InlineKeyboardButton(text="📊 Живое состояние", url=url)
     else:
-        btn = InlineKeyboardButton(text="📊 Jonli holat", web_app=WebAppInfo(url=url))
+        btn = InlineKeyboardButton(text="📊 Живое состояние", web_app=WebAppInfo(url=url))
     return InlineKeyboardMarkup(inline_keyboard=[[btn]])
 
 
@@ -2455,17 +2721,17 @@ async def pin_live_dashboard(message: Message, bot: Bot):
     if not is_admin(message.from_user.id):
         return
     if is_private(message):
-        await message.answer("Bu buyruq faqat guruhda ishlatiladi.")
+        await message.answer("Эта команда только для группы.")
         return
     url = live_dashboard_url()
     if not url:
-        await message.answer("Jonli panel URL yo'q — RAILWAY_PUBLIC_DOMAIN tekshiring.")
+        await message.answer("Нет URL живой панели — проверьте RAILWAY_PUBLIC_DOMAIN.")
         return
     sent = await bot.send_message(
         message.chat.id,
-        "📊 <b>Ombor jonli holati</b>\n\n"
-        "Kim hozir ishlayapti — Mesta, Prihod, Invent, Yuk, Reys.\n"
-        "Tugmani bosing 👇",
+        "📊 <b>Склад — живое состояние</b>\n\n"
+        "Кто сейчас работает — Места хр, Приход, Пересчет, Юк, рейс.\n"
+        "Нажмите кнопку 👇",
         parse_mode="HTML",
         reply_markup=_live_dashboard_kb(url, in_group=True),
     )
@@ -2474,10 +2740,10 @@ async def pin_live_dashboard(message: Message, bot: Bot):
         from active_sessions import set_hub_meta
 
         set_hub_meta("live_pin_msg_id", str(sent.message_id))
-        await message.answer("✅ Jonli holat xabari pin qilindi.")
+        await message.answer("✅ Сообщение живого состояния закреплено.")
     except Exception as exc:
         await message.answer(
-            f"Xabar yuborildi. Pin uchun botga admin + «Pin messages» bering.\n<code>{exc}</code>",
+            f"Сообщение отправлено. Для закрепления дайте боту права админа и «Pin messages».\n<code>{exc}</code>",
             parse_mode="HTML",
         )
 
@@ -2491,12 +2757,12 @@ async def live_menu_setup(message: Message, bot: Bot):
     url = live_dashboard_url()
     kb = _live_dashboard_kb(url, in_group=_is_group_chat(message.chat)) if url else None
     text = (
-        "✅ <b>Jonli holat sozlandi</b>\n\n"
-        "• Guruhda <code>/</code> bosing → <b>/live</b> tanlang\n"
-        "• Yoki <code>/live</code> yozing\n"
-        "• Tepada pin qilingan xabar — scroll qilib oching\n\n"
-        "<i>Pastdagi menu tugmasi faqat bot bilan shaxsiy chatda ko'rinadi "
-        "(Telegram qoidasi).</i>"
+        "✅ <b>Живое состояние настроено</b>\n\n"
+        "• В группе нажмите <code>/</code> → выберите <b>/live</b>\n"
+        "• Или напишите <code>/live</code>\n"
+        "• Закреплённое сообщение сверху — откройте прокруткой\n\n"
+        "<i>Кнопка меню внизу видна только в личке с ботом "
+        "(правило Telegram).</i>"
     )
     await message.answer(text, parse_mode="HTML", reply_markup=kb)
 
@@ -2517,9 +2783,9 @@ async def ensure_group_live_dashboard_pin(bot: Bot, *, force: bool = False) -> N
     try:
         sent = await bot.send_message(
             GROUP_ID,
-            "📊 <b>Ombor jonli holati</b>\n\n"
-            "Kim hozir Mesta, Prihod, Invent, Yuk yoki Reysda ishlayapti — "
-            "tugmani bosing 👇",
+            "📊 <b>Склад — живое состояние</b>\n\n"
+            "Кто сейчас работает в Места хр, Приход, Пересчет, Юк или на рейсе — "
+            "нажмите кнопку 👇",
             parse_mode="HTML",
             reply_markup=_live_dashboard_kb(url, in_group=True),
         )
@@ -2536,8 +2802,8 @@ async def ensure_group_live_dashboard_pin(bot: Bot, *, force: bool = False) -> N
 async def register_live_bot_commands(bot: Bot) -> None:
     """Guruhda / tugmasida /live ko'rinsin."""
     cmds = [
-        BotCommand(command="live", description="📊 Jonli holat paneli"),
-        BotCommand(command="jonli", description="📊 Jonli holat (o'zbek)"),
+        BotCommand(command="live", description="📊 Живая панель"),
+        BotCommand(command="jonli", description="📊 Живое состояние"),
     ]
     try:
         await bot.set_my_commands(cmds, scope=BotCommandScopeAllGroupChats())
@@ -2557,7 +2823,7 @@ async def setup_live_webapp_menus(bot: Bot) -> None:
     url = live_dashboard_url()
     if not url:
         return
-    menu = MenuButtonWebApp(text="📊 Jonli holat", web_app=WebAppInfo(url=url))
+    menu = MenuButtonWebApp(text="📊 Живое состояние", web_app=WebAppInfo(url=url))
     try:
         await bot.set_chat_menu_button(menu_button=menu)
         logging.info("Default menu Web App: %s", url)
@@ -2574,7 +2840,7 @@ async def botdebug_cmd(message: Message):
         return
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
@@ -2626,7 +2892,7 @@ async def botdebug_cmd(message: Message):
         emps = [target_emp] if target_emp in emps else []
 
     if not emps:
-        await message.answer("Xodim topilmadi (reyting ro‘yxatida emas).")
+        await message.answer("Сотрудник не найден (нет в списке рейтинга).")
         return
 
     lines: list[str] = [
@@ -2671,11 +2937,11 @@ async def botdebug_cmd(message: Message):
             label = BOT_LABELS.get(key, key)
             cnt = bot_events_count[key]
             if cnt == 0:
-                lines.append(f"  • {label}: event yo'q")
+                lines.append(f"  • {label}: нет события")
             else:
                 lines.append(
-                    f"  • {label}: {cnt}×, +{bot_points_by_key[key]} очко, ⏱ { _fmt_clock(work_sec_by_key[key])}"
-                    f" (oxirgi: {last_day_by_key[key]})"
+                    f"  • {label}: {cnt}×, +{bot_points_by_key[key]} баллов, ⏱ { _fmt_clock(work_sec_by_key[key])}"
+                    f" (последнее: {last_day_by_key[key]})"
                 )
         lines.append("")
 
@@ -2698,7 +2964,7 @@ def _tg_to_employee_name(tg_id: int, etg_map: dict[str, int]) -> str:
 
 async def _restore_backup_document(message: Message, doc) -> None:
     uid = message.from_user.id if message.from_user else 0
-    await message.answer("⏳ JSON zaxira tiklanmoqda…")
+    await message.answer("⏳ Восстанавливаю JSON-резерв…")
     try:
         f = await bot.get_file(doc.file_id)
         buf = BytesIO()
@@ -2714,13 +2980,13 @@ async def _restore_backup_document(message: Message, doc) -> None:
         except OSError:
             pass
         counts = res.get("counts_source") or {}
-        lines = ["✅ Zaxira tiklandi (replace)."]
+        lines = ["✅ Резерв восстановлен (replace)."]
         for key in ("reports", "hub", "links"):
             block = res.get(key) or {}
             if block.get("inserted"):
                 lines.append(f"  • {key}: {block['inserted']}")
         if counts:
-            lines.append(f"Jami: {counts}")
+            lines.append(f"Итого: {counts}")
         await message.answer(
             "\n".join(lines),
             reply_markup=await keyboard_for_user(uid),
@@ -2728,7 +2994,7 @@ async def _restore_backup_document(message: Message, doc) -> None:
     except Exception as e:
         logging.exception("restore backup json")
         await message.answer(
-            f"❌ Tiklash xato: {html.escape(str(e))}",
+            f"❌ Ошибка восстановления: {html.escape(str(e))}",
             parse_mode="HTML",
             reply_markup=await keyboard_for_user(uid),
         )
@@ -2740,7 +3006,7 @@ async def syncdata_cmd(message: Message):
     if not is_private(message) or not is_admin(message.from_user.id):
         return
     uid = message.from_user.id if message.from_user else 0
-    await message.answer("⏳ Ma'lumotlar sinxronlanmoqda…")
+    await message.answer("⏳ Синхронизирую данные…")
     try:
         from baseline_restore import ensure_baseline_restored
         from analytics_queries import db_snapshot
@@ -2749,15 +3015,15 @@ async def syncdata_cmd(message: Message):
         res = await asyncio.to_thread(ensure_baseline_restored, DB_PATH)
         after = db_snapshot()
         lines = [
-            "✅ <b>Ma'lumot sinxronlandi</b>",
-            f"Hisobotlar: {before['reports']} → {after['reports']}",
+            "✅ <b>Данные синхронизированы</b>",
+            f"Отчёты: {before['reports']} → {after['reports']}",
             f"Hub: {before['hub_events']} → {after['hub_events']}",
-            f"Faol kunlar: {after['active_days']}",
+            f"Активные дни: {after['active_days']}",
         ]
         if res.get("skipped"):
-            lines.append("ℹ️ DB yetarli — merge o'tkazib yuborildi")
+            lines.append("ℹ️ БД достаточна — слияние пропущено")
         elif res.get("merged"):
-            lines.append("♻️ Mavjud yozuvlar saqlanib, yetishmayotganlari qo'shildi")
+            lines.append("♻️ Существующие записи сохранены, недостающие добавлены")
         url = analytics_dashboard_url()
         if url:
             lines.append(f'\n📈 <a href="{html.escape(url)}">Analytics panel</a>')
@@ -2768,7 +3034,7 @@ async def syncdata_cmd(message: Message):
         )
     except Exception as e:
         logging.exception("syncdata")
-        await message.answer(f"❌ Xato: {html.escape(str(e))}", parse_mode="HTML")
+        await message.answer(f"❌ Ошибка: {html.escape(str(e))}", parse_mode="HTML")
 
 
 @dp.message(Command("repairhub"))
@@ -2777,7 +3043,7 @@ async def repairhub_cmd(message: Message):
     if not is_private(message) or not is_admin(message.from_user.id):
         return
     uid = message.from_user.id if message.from_user else 0
-    await message.answer("⏳ Hub qayta birlashtirilmoqda…")
+    await message.answer("⏳ Пересобираю hub…")
     try:
         from hub_repair import repair_hub_db
 
@@ -2785,19 +3051,19 @@ async def repairhub_cmd(message: Message):
         days_n, sync_n = await replay_hub_categories_all_days()
         if not fixes:
             await message.answer(
-                f"✅ Hub: tuzatish kerak bo'lgan yozuv topilmadi.\n"
-                f"📋 Reports qayta yozildi: {days_n} kun · {sync_n} xodim-kun.",
+                f"✅ Hub: записей для исправления нет.\n"
+                f"📋 Reports перезаписаны: {days_n} дн. · {sync_n} сотрудник-дней.",
                 reply_markup=await keyboard_for_user(uid),
             )
             return
-        lines = [f"✅ Hub tuzatildi: {len(fixes)} ta guruh"]
+        lines = [f"✅ Hub исправлен: групп {len(fixes)}"]
         for fx in fixes[:8]:
             lines.append(
                 f"• {fx['day']} tg={fx['tg_id']} {fx['bot_key']}"
             )
         if len(fixes) > 8:
-            lines.append(f"… +{len(fixes) - 8} ta")
-        lines.append(f"📋 Reports: {days_n} kun · {sync_n} xodim-kun yangilandi")
+            lines.append(f"… +{len(fixes) - 8}")
+        lines.append(f"📋 Reports: {days_n} дн. · {sync_n} сотрудник-дней обновлено")
         await message.answer(
             "\n".join(lines),
             reply_markup=await keyboard_for_user(uid),
@@ -2805,7 +3071,7 @@ async def repairhub_cmd(message: Message):
     except Exception as e:
         logging.exception("repairhub")
         await message.answer(
-            f"❌ repairhub xato: {html.escape(str(e))}",
+            f"❌ Ошибка repairhub: {html.escape(str(e))}",
             parse_mode="HTML",
             reply_markup=await keyboard_for_user(uid),
         )
@@ -2818,12 +3084,12 @@ async def backup_cmd(message: Message):
         return
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
 
-    await message.answer("⏳ Zaxira tayyorlanmoqda…")
+    await message.answer("⏳ Готовлю резерв…")
     try:
         payload = export_payload(DB_PATH)
         counts = payload.get("counts", {})
@@ -2840,16 +3106,16 @@ async def backup_cmd(message: Message):
                 caption=name,
             )
         lines = [
-            "✅ Zaxira tayyor",
+            "✅ Резерв готов",
             f"DB: <code>{html.escape(DB_PATH)}</code>",
             "",
-            "Jadval yozuvlari:",
+            "Записи таблиц:",
         ]
         for t, c in counts.items():
             lines.append(f"  • {t}: {c}")
         lines.append("")
-        lines.append("Deploydan oldin shu fayllarni saqlang.")
-        lines.append("Tiklash: backup JSON faylini shu chatga yuboring yoki /repairhub")
+        lines.append("Сохраните эти файлы до деплоя.")
+        lines.append("Восстановление: отправьте backup JSON в этот чат или /repairhub")
         uid = message.from_user.id if message.from_user else 0
         await message.answer(
             "\n".join(lines),
@@ -2860,7 +3126,7 @@ async def backup_cmd(message: Message):
         logging.exception("backup_cmd")
         uid = message.from_user.id if message.from_user else 0
         await message.answer(
-            f"❌ Zaxira xato: {html.escape(str(e))}",
+            f"❌ Ошибка резерва: {html.escape(str(e))}",
             parse_mode="HTML",
             reply_markup=await keyboard_for_user(uid),
         )
@@ -2873,7 +3139,7 @@ async def hubtoday_cmd(message: Message):
         return
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
@@ -2888,12 +3154,12 @@ async def hubtoday_cmd(message: Message):
     etg_map = await employee_tg_map()
     events = await hub_events_for_day(day, limit=60)
     lines: list[str] = [
-        f"HUB BUGUN · {day}",
-        f"Jami yozuv: {len(events)} (oxirgi 60)",
+        f"HUB СЕГОДНЯ · {day}",
+        f"Всего записей: {len(events)} (последние 60)",
         "",
     ]
     if not events:
-        lines.append("Event yo'q — ish botlarda YORDAMCHI_HUB_URL+SECRET tekshiring.")
+        lines.append("Нет событий — проверьте YORDAMCHI_HUB_URL+SECRET в рабочих ботах.")
     else:
         for ev in events:
             tid = ev["tg_id"]
@@ -2905,7 +3171,7 @@ async def hubtoday_cmd(message: Message):
             )
 
     lines.append("")
-    lines.append("Xodim → tg_id (reyting):")
+    lines.append("Сотрудник → tg_id (рейтинг):")
     for emp in ranking_employees(EMPLOYEES):
         tgs = tg_ids_for_employee(emp, employee_tg_map=etg_map)
         lines.append(f"  {emp}: {', '.join(str(t) for t in sorted(tgs)) or '—'}")
@@ -2928,8 +3194,8 @@ async def sync_categories_cmd(message: Message):
     if args and args[0].lower() in ("all", "hamma", "barcha", "*"):
         days_n, sync_n = await replay_hub_categories_all_days()
         await message.answer(
-            f"✅ Barcha kunlar: {days_n} kun · {sync_n} xodim-kun — "
-            f"Места хр / Пересчет / Приход / Маркеровка reports ga yozildi.",
+            f"✅ Все дни: {days_n} дн. · {sync_n} сотрудник-дней — "
+            f"Места хр / Пересчет / Приход / Маркеровка записаны в reports.",
             reply_markup=await keyboard_for_user(uid),
         )
         return
@@ -2940,16 +3206,16 @@ async def sync_categories_cmd(message: Message):
             break
     n = await replay_hub_categories_for_day(day)
     await message.answer(
-        f"✅ {day}: {n} ta xodim — Места хр / Пересчет / Приход / Маркеровка reports ga yozildi.",
+        f"✅ {day}: {n} сотр. — Места хр / Пересчет / Приход / Маркеровка записаны в reports.",
         reply_markup=await keyboard_for_user(uid),
     )
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_RANKING)
+@dp.message(lambda m: is_private(m) and m.text in {BTN_RANKING, "🏆 Reyting"})
 async def ranking_btn(message: Message):
     if not is_admin(message.from_user.id):
         await message.answer(
-            f"Faqat admin.\nSizning ID: <code>{message.from_user.id}</code>",
+            f"Только для администратора.\nВаш ID: <code>{message.from_user.id}</code>",
             parse_mode="HTML",
         )
         return
@@ -2959,14 +3225,14 @@ async def ranking_btn(message: Message):
         period = get_period_key(today_local())
         uid = message.from_user.id if message.from_user else 0
         await message.answer(
-            f"✅ Period reyting yuborildi: {period} · {day_iso}",
+            f"✅ Рейтинг за период отправлен: {period} · {day_iso}",
             reply_markup=await keyboard_for_user(uid),
         )
     except Exception as e:
         logging.exception("Reyting tugmasi xato")
         uid = message.from_user.id if message.from_user else 0
         await message.answer(
-            f"❌ Xato: {html.escape(str(e))}",
+            f"❌ Ошибка: {html.escape(str(e))}",
             parse_mode="HTML",
             reply_markup=await keyboard_for_user(uid),
         )
@@ -2986,7 +3252,7 @@ async def preview_demo_cmd(message: Message):
     await send_report_preview(message, demo=True)
 
 
-@dp.message(lambda m: is_private(m) and m.text == BTN_PREVIEW_REPORT)
+@dp.message(lambda m: is_private(m) and m.text in {BTN_PREVIEW_REPORT, "👁 Hisobot ko'rish"})
 async def preview_btn(message: Message):
     await send_report_preview(message, demo=False)
 
@@ -3022,35 +3288,35 @@ async def hublink_cmd(message: Message):
     ingest = INGEST_CHAT_ID
     uid = message.from_user.id if message.from_user else 0
     lines = [
-        "🔗 <b>Avtomatik ulanish</b> (forward shart emas)",
+        "🔗 <b>Автоматическая связь</b> (forward не обязателен)",
         "",
-        "<b>1) Ish botlari o'zi yuboradi</b> (yakunlanganda):",
-        "Har bir bot Railway da:",
+        "<b>1) Рабочие боты сами отправляют</b> (после завершения):",
+        "У каждого бота на Railway:",
     ]
     if url:
         lines.append(f"<code>YORDAMCHI_HUB_URL={url}</code>")
     else:
         lines.append("<code>YORDAMCHI_HUB_URL=https://…railway.app</code>")
-    lines.append("<code>YORDAMCHI_HUB_SECRET=…</code> (yordamchi bilan bir xil)")
+    lines.append("<code>YORDAMCHI_HUB_SECRET=…</code> (тот же, что у помощника)")
     lines.append("<code>TZ=Asia/Tashkent</code>")
     lines.extend(
         [
             "",
-            "<b>2) Yordamchi bot</b>:",
+            "<b>2) Бот-помощник</b>:",
             "<code>YORDAMCHI_HUB_SECRET=…</code>",
             "<code>DB_PATH=/data/data.db</code> + Volume /data",
             "",
-            "<b>3) Zaxira (Telegram)</b> — Web/HTTP ishlamasa:",
-            "Yashirin guruh → <code>YORDAMCHI_INGEST_CHAT_ID</code>",
-            "Ish botlarda: <code>YORDAMCHI_BOT_TOKEN</code> + shu guruh ID",
-            f"Hozir ingest guruh: <code>{ingest or 'sozlanmagan'}</code>",
+            "<b>3) Резерв (Telegram)</b> — если Web/HTTP не работает:",
+            "Скрытая группа → <code>YORDAMCHI_INGEST_CHAT_ID</code>",
+            "В рабочих ботах: <code>YORDAMCHI_BOT_TOKEN</code> + ID этой группы",
+            f"Сейчас ingest-группа: <code>{ingest or 'не задана'}</code>",
             "",
-            "Guruhga guruhdan kartalarni <b>forward</b> qilsangiz ham bot o'zi ajratadi.",
+            "Если переслать карточки из группы <b>forward</b>, бот тоже разберёт их.",
             "",
-            "Tekshirish: 📊 Tizim holati · /hubtoday",
-            "Jonli panel: /live (guruhda Web App)",
-            "Bot sessiya: event_type=session_start|session_end + metadata",
-            "Qo'lda: /forward (faqat zaxira)",
+            "Проверка: 📊 Состояние системы · /hubtoday",
+            "Живая панель: /live (Web App в группе)",
+            "Сессия бота: event_type=session_start|session_end + metadata",
+            "Вручную: /forward (только резерв)",
         ]
     )
     await message.answer(
@@ -3133,6 +3399,14 @@ async def main():
     except Exception:
         logging.exception("Startup JSON zaxira xato")
     init_cross_bot_schema()
+    try:
+        from cross_bot_hub import migrate_legacy_hub_tg_ids
+
+        n_hub = await migrate_legacy_hub_tg_ids()
+        if n_hub:
+            logging.info("Hub legacy tg_id: %s qator yangilandi", n_hub)
+    except Exception:
+        logging.exception("Hub legacy tg_id migratsiya xato")
     maintenance: dict = {}
     try:
         maintenance = await run_startup_maintenance(DB_PATH)
@@ -3161,6 +3435,8 @@ async def main():
         logging.exception("Metrics seed xato")
     await seed_pins()
     await migrate_legacy_employee_links()
+    await migrate_legacy_categories()
+    await split_replacement_history()
     for tg_id, emp_name in TG_EMPLOYEE.items():
         await db_exec(
             "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
@@ -3176,6 +3452,10 @@ async def main():
     except Exception:
         logging.exception("Startup admin xabari yuborilmadi")
     hub_runner = await start_ingest_server()
+    dmboard_task = asyncio.create_task(
+        start_dmboard_watcher(bot, db_exec, db_fetchone, GROUP_ID),
+        name="dmboard-watch",
+    )
     try:
         await setup_live_webapp_menus(bot)
     except Exception:
@@ -3185,12 +3465,17 @@ async def main():
         await maybe_catchup_ranking()
     except Exception:
         logging.exception("Kunlik reyting catch-up xato")
+    webhook_guard = None
     try:
-        from telegram_polling_guard import ensure_polling_mode
+        from telegram_polling_guard import ensure_polling_mode, start_webhook_guard
 
         await ensure_polling_mode(bot)
+        webhook_guard = start_webhook_guard(bot)
         await dp.start_polling(bot)
     finally:
+        if webhook_guard:
+            webhook_guard.cancel()
+        dmboard_task.cancel()
         if scheduler:
             scheduler.shutdown(wait=False)
         if hub_runner:

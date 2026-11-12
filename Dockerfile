@@ -7,13 +7,16 @@ ENV PYTHONUNBUFFERED=1 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core libfreetype6 \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-core libfreetype6 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && pip install --no-cache-dir -r requirements.txt \
     && playwright install-deps chromium \
-    && playwright install chromium
+    && playwright install chromium \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY . .
 

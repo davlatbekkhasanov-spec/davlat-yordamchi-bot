@@ -1,0 +1,383 @@
+"""Poll DMBoard and notify the yordamchi group on take / pick-complete."""
+
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any, Awaitable, Callable
+
+import aiohttp
+from aiogram import Bot
+
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from dmboard_parse import (
+    parse_board,
+    parse_executors,
+    parse_login_fields,
+    parse_task_spec,
+    spec_assembly,
+    spec_comment,
+    spec_wait,
+    sum_completed_schet_lines,
+)
+from employee_registry import (
+    CANONICAL_DAURBEK,
+    CANONICAL_DIYORBEK,
+    is_female_employee,
+    resolve_employee_tg_id,
+    tsd_credit_employee,
+)
+from metrics_import import period_key_for_day
+
+SCHET_TSD_CAT = "Счет ТСД"
+TASHKENT = ZoneInfo("Asia/Tashkent")
+
+SendFn = Callable[[str], Awaitable[Any]]
+ExecFn = Callable[..., Awaitable[Any]]
+FetchFn = Callable[..., Awaitable[Any]]
+
+log = logging.getLogger("dmboard")
+
+DMBOARD_BASE = os.getenv("DMBOARD_BASE", "https://dmboard.globuskans.uz").rstrip("/")
+POLL_SEC = max(5, int(os.getenv("DMBOARD_POLL_SEC", "8") or "8"))
+
+SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS dmboard_watch (
+    uid TEXT PRIMARY KEY,
+    number TEXT,
+    status TEXT NOT NULL,
+    taken_sent INTEGER NOT NULL DEFAULT 0,
+    done_sent INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+)
+"""
+
+
+def ensure_dmboard_schema(conn) -> None:
+    conn.execute(SCHEMA_SQL)
+    conn.commit()
+
+
+class DmboardClient:
+    def __init__(self, base: str, login: str, password: str) -> None:
+        self.base = base.rstrip("/")
+        self.login = login
+        self.password = password
+        self._session: aiohttp.ClientSession | None = None
+
+    async def close(self) -> None:
+        if self._session and not self._session.closed:
+            await self._session.close()
+        self._session = None
+
+    def _sess(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(
+                cookie_jar=aiohttp.CookieJar(),
+                timeout=aiohttp.ClientTimeout(total=25),
+            )
+        return self._session
+
+    async def ensure_login(self) -> None:
+        s = self._sess()
+        async with s.get(f"{self.base}/login") as resp:
+            html_text = await resp.text()
+        if 'name="password"' not in html_text and "csrf_token" not in html_text:
+            return
+        fields = parse_login_fields(html_text)
+        payload = dict(fields)
+        payload["login"] = self.login
+        payload["username"] = self.login
+        payload["password"] = self.password
+        async with s.post(
+            f"{self.base}/login",
+            data=payload,
+            allow_redirects=True,
+        ) as resp:
+            body = await resp.text()
+            if resp.status >= 400:
+                raise RuntimeError(f"DMBoard login HTTP {resp.status}")
+            if 'name="password"' in body and "csrf_token" in body and "Войти" in body:
+                raise RuntimeError("DMBoard login rejected")
+
+    async def fetch_board(self) -> str:
+        s = self._sess()
+        async with s.get(f"{self.base}/fragments/board") as resp:
+            text = await resp.text()
+            if resp.status in (401, 403) or 'name="password"' in text:
+                await self.ensure_login()
+                async with s.get(f"{self.base}/fragments/board") as resp2:
+                    if resp2.status >= 400:
+                        raise RuntimeError(f"DMBoard board HTTP {resp2.status}")
+                    return await resp2.text()
+            if resp.status >= 400:
+                raise RuntimeError(f"DMBoard board HTTP {resp.status}")
+            return text
+
+    async def fetch_task(self, uid: str) -> str:
+        s = self._sess()
+        async with s.get(f"{self.base}/tasks/{uid}") as resp:
+            if resp.status in (401, 403):
+                await self.ensure_login()
+                async with s.get(f"{self.base}/tasks/{uid}") as resp2:
+                    return await resp2.text()
+            return await resp.text()
+
+
+def _esc(value: str) -> str:
+    import html as html_mod
+
+    return html_mod.escape(value or "", quote=False)
+
+
+def _display_worker(raw: str) -> str:
+    return tsd_credit_employee(raw) or raw or "—"
+
+
+def format_taken_message(card: dict[str, Any], spec: dict[str, str], worker: str) -> str:
+    name = _display_worker(worker)
+    female = is_female_employee(name=name)
+    verb = "взяла заказ" if female else "взял заказ"
+    wait = spec_wait(spec) or "—"
+    party = card.get("counterparty") or spec.get("Контрагент") or "—"
+    tmpl = card.get("template") or spec.get("Шаблон") or ""
+    lines = card.get("lines") or (
+        f"{spec.get('Строк отбора') or spec.get('Строк всего') or '—'} стр."
+        if spec.get("Строк отбора") or spec.get("Строк всего")
+        else ""
+    )
+    number = card.get("number") or "—"
+    bits = [
+        f"📥 <b>{_esc(name)} {verb}</b>",
+        f"📄 <code>{_esc(number)}</code>",
+    ]
+    if tmpl:
+        bits.append(f"🏷 {_esc(tmpl)}")
+    bits.append(f"🏪 {_esc(party)}")
+    bits.append(f"⏱ Взял через <b>{_esc(wait)}</b>" if not female else f"⏱ Взяла через <b>{_esc(wait)}</b>")
+    if lines:
+        bits.append(f"📦 {_esc(lines)}")
+    return "\n".join(bits)
+
+
+def format_done_message(card: dict[str, Any], spec: dict[str, str], worker: str) -> str:
+    name = _display_worker(worker)
+    female = is_female_employee(name=name)
+    verb = "закончила сборку" if female else "закончил сборку"
+    assembly = spec_assembly(spec) or "—"
+    comment = spec_comment(spec) or "—"
+    party = card.get("counterparty") or spec.get("Контрагент") or "—"
+    tmpl = card.get("template") or spec.get("Шаблон") or ""
+    lines = card.get("lines") or ""
+    number = card.get("number") or "—"
+    bits = [
+        f"🏁 <b>{_esc(name)} {verb}</b>",
+        f"📄 <code>{_esc(number)}</code>",
+    ]
+    if tmpl:
+        bits.append(f"🏷 {_esc(tmpl)}")
+    bits.append(f"🏪 {_esc(party)}")
+    bits.append(f"⏱ Сборка: <b>{_esc(assembly)}</b>")
+    if lines:
+        bits.append(f"📦 {_esc(lines)}")
+    bits.append(f"💬 Комментарий (места): <b>{_esc(comment)}</b>")
+    return "\n".join(bits)
+
+
+def _pick_worker(card: dict[str, Any], spec: dict[str, str], html_text: str) -> str:
+    names = parse_executors(html_text)
+    if names:
+        return names[0]
+    if card.get("worker"):
+        return str(card["worker"])
+    tsd = card.get("tsd") or spec.get("ТСД") or ""
+    return tsd
+
+
+async def _row(db_fetchone: FetchFn, uid: str):
+    return await db_fetchone(
+        "SELECT uid, status, taken_sent, done_sent FROM dmboard_watch WHERE uid=?",
+        (uid,),
+    )
+
+
+async def _upsert(
+    db_exec: ExecFn,
+    uid: str,
+    number: str,
+    status: str,
+    taken_sent: int,
+    done_sent: int,
+) -> None:
+    await db_exec(
+        """
+        INSERT INTO dmboard_watch(uid, number, status, taken_sent, done_sent, updated_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(uid) DO UPDATE SET
+            number=excluded.number,
+            status=excluded.status,
+            taken_sent=excluded.taken_sent,
+            done_sent=excluded.done_sent,
+            updated_at=datetime('now')
+        """,
+        (uid, number, status, taken_sent, done_sent),
+    )
+
+
+async def process_snapshot(
+    cards: list[dict[str, Any]],
+    *,
+    seeded: bool,
+    db_exec: ExecFn,
+    db_fetchone: FetchFn,
+    fetch_task: Callable[[str], Awaitable[str]],
+    send: SendFn,
+) -> bool:
+    """Apply one board snapshot. Returns True after the first seed pass."""
+    if not seeded:
+        for card in cards:
+            await _upsert(
+                db_exec,
+                card["uid"],
+                card.get("number") or "",
+                card["status"],
+                1 if card["status"] in ("inProgress", "completed") else 0,
+                1 if card["status"] == "completed" else 0,
+            )
+        log.info("DMBoard seed: %s tasks remembered, no backlog flood", len(cards))
+        return True
+
+    for card in cards:
+        uid = card["uid"]
+        status = card["status"]
+        prev = await _row(db_fetchone, uid)
+        taken_sent = int(prev[2]) if prev else 0
+        done_sent = int(prev[3]) if prev else 0
+        prev_status = prev[1] if prev else None
+
+        need_taken = status in ("inProgress", "completed") and not taken_sent
+        need_done = status == "completed" and not done_sent
+        spec: dict[str, str] = {}
+        html_text = ""
+        if need_taken or need_done:
+            try:
+                html_text = await fetch_task(uid)
+                spec = parse_task_spec(html_text)
+            except Exception:
+                log.exception("DMBoard task %s fetch failed", uid)
+        worker = _pick_worker(card, spec, html_text)
+
+        if need_taken:
+            await send(format_taken_message(card, spec, worker))
+            taken_sent = 1
+        if need_done:
+            await send(format_done_message(card, spec, worker))
+            done_sent = 1
+
+        if prev is None or prev_status != status or need_taken or need_done:
+            await _upsert(
+                db_exec,
+                uid,
+                card.get("number") or "",
+                status,
+                taken_sent,
+                done_sent,
+            )
+    return True
+
+
+async def sync_schet_tsd_from_board(
+    cards: list[dict[str, Any]],
+    *,
+    db_exec: ExecFn,
+    db_fetchone: FetchFn,
+) -> None:
+    """Write today's closed Счет+Расход line counts into reports «Счет ТСД»."""
+    day_iso = datetime.now(TASHKENT).date().isoformat()
+    period = period_key_for_day(day_iso)
+    now_iso = datetime.now(TASHKENT).isoformat(timespec="seconds")
+    raw_totals = sum_completed_schet_lines(cards)
+    by_emp: dict[str, int] = {}
+    for worker, n in raw_totals.items():
+        emp = tsd_credit_employee(worker)
+        by_emp[emp] = by_emp.get(emp, 0) + n
+    for standin in (CANONICAL_DAURBEK, CANONICAL_DIYORBEK):
+        await db_exec(
+            "DELETE FROM reports WHERE day=? AND employee=? AND category=?",
+            (day_iso, standin, SCHET_TSD_CAT),
+        )
+    for emp, lines in by_emp.items():
+        tg_id = resolve_employee_tg_id(emp)
+        if not tg_id:
+            log.warning("Счет ТСД: no tg_id for %s (%s стр.)", emp, lines)
+            continue
+        prev = await db_fetchone(
+            "SELECT value FROM reports WHERE day=? AND employee=? AND category=? ORDER BY id DESC LIMIT 1",
+            (day_iso, emp, SCHET_TSD_CAT),
+        )
+        if prev and int(prev[0] or 0) == int(lines):
+            continue
+        await db_exec(
+            "DELETE FROM reports WHERE day=? AND employee=? AND category=?",
+            (day_iso, emp, SCHET_TSD_CAT),
+        )
+        if lines <= 0:
+            continue
+        await db_exec(
+            """
+            INSERT INTO reports(day, period, tg_id, employee, category, value, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (day_iso, period, int(tg_id), emp, SCHET_TSD_CAT, int(lines), now_iso),
+        )
+        log.info("Счет ТСД %s %s = %s стр.", day_iso, emp, lines)
+
+
+async def start_dmboard_watcher(
+    bot: Bot,
+    db_exec: ExecFn,
+    db_fetchone: FetchFn,
+    group_id: int,
+) -> None:
+    import asyncio
+
+    login = (os.getenv("DMBOARD_LOGIN") or "").strip()
+    password = (os.getenv("DMBOARD_PASSWORD") or "").strip()
+    enabled = (os.getenv("DMBOARD_ENABLED") or "1").strip() not in ("0", "false", "no")
+    if not enabled or not login or not password:
+        log.info("DMBoard watcher off (set DMBOARD_LOGIN and DMBOARD_PASSWORD)")
+        return
+
+    client = DmboardClient(DMBOARD_BASE, login, password)
+
+    async def send(text: str) -> None:
+        await bot.send_message(group_id, text, parse_mode="HTML", disable_web_page_preview=True)
+
+    seeded = False
+    try:
+        await client.ensure_login()
+        log.info("DMBoard login ok, poll every %ss", POLL_SEC)
+        while True:
+            try:
+                html_text = await client.fetch_board()
+                cards = parse_board(html_text)
+                seeded = await process_snapshot(
+                    cards,
+                    seeded=seeded,
+                    db_exec=db_exec,
+                    db_fetchone=db_fetchone,
+                    fetch_task=client.fetch_task,
+                    send=send,
+                )
+                await sync_schet_tsd_from_board(
+                    cards, db_exec=db_exec, db_fetchone=db_fetchone
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("DMBoard poll failed")
+            await asyncio.sleep(POLL_SEC)
+    finally:
+        await client.close()

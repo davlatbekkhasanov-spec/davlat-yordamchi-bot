@@ -65,6 +65,7 @@ _conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
 _conn.row_factory = sqlite3.Row
 _lock = asyncio.Lock()
 hub_db_lock = _lock
+hub_conn = _conn
 
 _conn.execute("PRAGMA journal_mode=WAL;")
 _conn.execute("PRAGMA synchronous=NORMAL;")

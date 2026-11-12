@@ -6,7 +6,7 @@ import logging
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from cross_bot_hub import DB_PATH, _lock, fetch_merged_latest_by_bot
+from cross_bot_hub import _conn, _lock, fetch_merged_latest_by_bot
 from daily_report_card import (
     HUB_ONLY_CATEGORIES,
     hub_category_points,
@@ -22,7 +22,7 @@ EMPLOYEES = [
     "Ravshanov Oxunjon",
     "Samadov To'lqin",
     "Shernazarov Tolib",
-    "Ruziboev Sindor",
+    "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
     "Mustafoev Abdullo",
@@ -89,12 +89,7 @@ async def sync_hub_categories_for_tg(tg_id: int, day_iso: str) -> dict[str, int]
     # Bo'sh bo'lsa ham eski yozuvlarni tozalash
     full_pts = {cat: points.get(cat, 0) for cat in HUB_ONLY_CATEGORIES}
     async with _lock:
-        conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
-        conn.execute("PRAGMA busy_timeout=30000;")
-        try:
-            _sync_reports_sync(conn, tg_id=tg_id, day_iso=day_iso, employee=employee, points=full_pts)
-        finally:
-            conn.close()
+        _sync_reports_sync(_conn, tg_id=tg_id, day_iso=day_iso, employee=employee, points=full_pts)
     if points:
         log.info("Hub→reports %s %s: %s", day_iso, employee, points)
     return points
@@ -125,10 +120,8 @@ async def enrich_session_agg_from_hub(
 
 async def replay_hub_categories_for_day(day_iso: str) -> int:
     """Kun bo'yicha barcha hub xodimlarini reports ga qayta yozish."""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
-    conn.row_factory = sqlite3.Row
-    try:
-        cur = conn.cursor()
+    async with _lock:
+        cur = _conn.cursor()
         cur.execute(
             """
             SELECT DISTINCT tg_id FROM cross_bot_events
@@ -137,8 +130,6 @@ async def replay_hub_categories_for_day(day_iso: str) -> int:
             (day_iso,),
         )
         tg_ids = [int(r["tg_id"]) for r in cur.fetchall()]
-    finally:
-        conn.close()
     n = 0
     for tg_id in tg_ids:
         if await sync_hub_categories_for_tg(tg_id, day_iso):
@@ -147,20 +138,16 @@ async def replay_hub_categories_for_day(day_iso: str) -> int:
 
 
 def hub_category_days_in_db() -> list[str]:
-    """Mesta/inventarizatsiya bo'lgan kunlar."""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30)
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            """
-            SELECT DISTINCT day FROM cross_bot_events
-            WHERE bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'martekovka')
-            ORDER BY day
-            """
-        )
-        return [str(r[0]) for r in cur.fetchall() if r and r[0]]
-    finally:
-        conn.close()
+    """Mesta/inventarizatsiya bo'lgan kunlar (faqat o'qish — startup vaqtida)."""
+    cur = _conn.cursor()
+    cur.execute(
+        """
+        SELECT DISTINCT day FROM cross_bot_events
+        WHERE bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'martekovka')
+        ORDER BY day
+        """
+    )
+    return [str(r[0]) for r in cur.fetchall() if r and r[0]]
 
 
 async def replay_hub_categories_all_days() -> tuple[int, int]:

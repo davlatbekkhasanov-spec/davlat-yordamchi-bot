@@ -24,7 +24,7 @@ EMPLOYEES = [
     "Ravshanov Oxunjon",
     "Samadov To'lqin",
     "Shernazarov Tolib",
-    "Ruziboev Sindor",
+    "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
     "Mustafoev Abdullo",

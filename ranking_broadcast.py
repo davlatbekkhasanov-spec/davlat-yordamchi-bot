@@ -13,7 +13,7 @@ from ranking_adjustments import period_adjustment_net
 # Vaqtincha tatil (2026-08-21) — qaytarish: bo'sh qoldiring yoki o'chiring
 RANKING_PAUSED_EMPLOYEES: frozenset[str] = frozenset({
     "Rajabboev Pulat",
-    "Ruziboev Sindor",
+    "Mustafoev Abdullo",
 })
 
 

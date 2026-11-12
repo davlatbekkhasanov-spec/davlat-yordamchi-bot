@@ -1,0 +1,124 @@
+"""DMBoard HTML parse + Telegram text for take/complete."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from dmboard_parse import (
+    parse_board,
+    parse_executors,
+    parse_task_spec,
+    spec_comment,
+    spec_wait,
+    sum_completed_schet_lines,
+)
+from dmboard_watch import format_done_message, format_taken_message
+from employee_registry import CANONICAL_ABDULLO, CANONICAL_PULAT, canonical_employee_name, tsd_credit_employee
+
+BOARD = """
+<div class="columns">
+  <section class="column" data-status="queue">
+    <a class="task sla-warn" href="/tasks/2dc932db-ddd1-11f1-a319-d85ed3ae80d9">
+      <span class="task-number">00-00009350</span>
+      <span class="task-line">Центральный склад · Счет+Расход. (МХ)2</span>
+      <span class="task-meta">
+        <span>0 стр.</span>
+        <span>Санжар ака Паспортный стол</span>
+      </span>
+    </a>
+  </section>
+  <section class="column" data-status="inProgress">
+    <a class="task sla-ok" href="/tasks/45700be4-ddcf-11f1-a319-d85ed3ae80d9">
+      <span class="task-number">00-00009346</span>
+      <span class="task-line">Центральный склад · Счет+Расход. (МХ)2</span>
+      <span class="task-meta">
+        <span>13 стр.</span>
+        <span>ТСД И Шохжахон</span>
+        <span>Ибодуллоев Шохжахон</span>
+        <span>Дяд Алик  Микрарайон</span>
+      </span>
+    </a>
+  </section>
+  <section class="column" data-status="completed">
+    <a class="task sla-ok" href="/tasks/3c08b7da-ddcc-11f1-a319-d85ed3ae80d9">
+      <span class="task-number">00-00009345</span>
+      <span class="task-timer">19:56</span>
+      <span class="task-line">Центральный склад · Счет+Расход. (МХ)2</span>
+      <span class="task-meta">
+        <span>4 стр.</span>
+        <span>ТСД И Шохжахон</span>
+        <span>Ибодуллоев Шохжахон</span>
+        <span>Хикмат ака (Фортуна)</span>
+      </span>
+    </a>
+  </section>
+</div>
+"""
+
+SPEC = """
+<dl class="spec">
+  <div><dt>Контрагент</dt><dd>Хикмат ака (Фортуна)</dd></div>
+  <div><dt>Ожидание в очереди</dt><dd class="num">3:30</dd></div>
+  <div><dt>Время сборки</dt><dd class="num">19:56</dd></div>
+  <div><dt>Комментарий</dt><dd>A-14</dd></div>
+</dl>
+<table class="grid">
+  <tbody>
+    <tr>
+      <td>Ибодуллоев Шохжахон<span class="badge">основной</span></td>
+      <td>И Шохжахон</td>
+    </tr>
+  </tbody>
+</table>
+"""
+
+
+def test_parse_board_columns():
+    cards = parse_board(BOARD)
+    by_status = {c["status"]: c for c in cards}
+    assert by_status["queue"]["number"] == "00-00009350"
+    assert by_status["queue"]["worker"] == ""
+    assert by_status["queue"]["counterparty"] == "Санжар ака Паспортный стол"
+    assert by_status["inProgress"]["worker"] == "Ибодуллоев Шохжахон"
+    assert by_status["inProgress"]["tsd"] == "И Шохжахон"
+    assert by_status["completed"]["uid"] == "3c08b7da-ddcc-11f1-a319-d85ed3ae80d9"
+
+
+def test_spec_wait_and_comment():
+    spec = parse_task_spec(SPEC)
+    assert spec_wait(spec) == "3:30"
+    assert spec_comment(spec) == "A-14"
+    assert parse_executors(SPEC) == ["Ибодуллоев Шохжахон"]
+
+
+def test_canonical_1c_names():
+    assert canonical_employee_name("Ибодуллоев Шохжахон") == "Ibodullaev Shoxijaxon"
+    assert canonical_employee_name("Анваров Даврбек") == "Anvarov Daurbek"
+    assert tsd_credit_employee("Анваров Даврбек") == CANONICAL_PULAT
+    assert tsd_credit_employee("Зайниддинов Диёрбек") == CANONICAL_ABDULLO
+
+
+def test_sum_completed_schet_lines():
+    cards = parse_board(BOARD)
+    totals = sum_completed_schet_lines(cards)
+    assert totals == {"Ибодуллоев Шохжахон": 4}
+
+
+def test_taken_and_done_text():
+    card = parse_board(BOARD)[1]
+    spec = parse_task_spec(SPEC)
+    taken = format_taken_message(card, spec, "Ибодуллоев Шохжахон")
+    done = format_done_message(parse_board(BOARD)[2], spec, "Ибодуллоев Шохжахон")
+    assert "Ibodullaev Shoxijaxon взял заказ" in taken
+    assert "3:30" in taken
+    assert "закончил сборку" in done
+    assert "Комментарий (места): <b>A-14</b>" in done
+    daurbek_taken = format_taken_message(card, spec, "Анваров Даврбек")
+    assert "Rajabboev Pulat взял заказ" in daurbek_taken
+    assert "Daurbek" not in daurbek_taken
+    diyor_done = format_done_message(parse_board(BOARD)[2], spec, "Зайниддинов Диёрбек")
+    assert "Mustafoev Abdullo закончил сборку" in diyor_done
