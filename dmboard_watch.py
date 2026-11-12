@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 from typing import Any, Awaitable, Callable
+from urllib.parse import urlencode
 
 import aiohttp
 from aiogram import Bot
@@ -18,6 +19,7 @@ from dmboard_parse import (
     parse_executors,
     parse_login_fields,
     parse_login_flash,
+    parse_operator_stats_csv,
     parse_task_spec,
     spec_assembly,
     spec_comment,
@@ -34,6 +36,7 @@ from employee_registry import (
 from metrics_import import period_key_for_day
 
 SCHET_TSD_CAT = "Счет ТСД"
+SCHET_TEMPLATE = "Счет+Расход. (МХ)2"
 TASHKENT = ZoneInfo("Asia/Tashkent")
 
 SendFn = Callable[[str], Awaitable[Any]]
@@ -196,6 +199,32 @@ class DmboardClient:
                     self._store_cookies(resp2)
                     return await resp2.text()
             return await resp.text()
+
+    async def fetch_operator_stats(self, day_iso: str, template: str = SCHET_TEMPLATE) -> str:
+        s = self._sess()
+        query = urlencode(
+            {
+                "dataset": "by_operator",
+                "from": day_iso,
+                "to": day_iso,
+                "template": template,
+                "attr": "register",
+            }
+        )
+        url = f"{self.base}/statistics/export.csv?{query}"
+        async with s.get(url, headers=self._auth_headers()) as resp:
+            text = await resp.text()
+            self._store_cookies(resp)
+            if resp.status in (401, 403) or 'name="password"' in text:
+                await self.ensure_login()
+                async with s.get(url, headers=self._auth_headers()) as resp2:
+                    self._store_cookies(resp2)
+                    if resp2.status >= 400:
+                        raise RuntimeError(f"DMBoard stats HTTP {resp2.status}")
+                    return await resp2.text()
+            if resp.status >= 400:
+                raise RuntimeError(f"DMBoard stats HTTP {resp.status}")
+            return text
 
 
 def _esc(value: str) -> str:
@@ -365,12 +394,15 @@ async def sync_schet_tsd_from_board(
     *,
     db_exec: ExecFn,
     db_fetchone: FetchFn,
+    extra_totals: dict[str, int] | None = None,
 ) -> None:
     """Write today's closed Счет+Расход line counts into reports «Счет ТСД»."""
     day_iso = datetime.now(TASHKENT).date().isoformat()
     period = period_key_for_day(day_iso)
     now_iso = datetime.now(TASHKENT).isoformat(timespec="seconds")
     raw_totals = sum_completed_schet_lines(cards)
+    for worker, n in (extra_totals or {}).items():
+        raw_totals[worker] = max(int(raw_totals.get(worker) or 0), int(n))
     by_emp: dict[str, int] = {}
     for worker, n in raw_totals.items():
         emp = tsd_credit_employee(worker)
@@ -389,7 +421,9 @@ async def sync_schet_tsd_from_board(
             "SELECT value FROM reports WHERE day=? AND employee=? AND category=? ORDER BY id DESC LIMIT 1",
             (day_iso, emp, SCHET_TSD_CAT),
         )
-        if prev and int(prev[0] or 0) == int(lines):
+        prev_n = int(prev[0] or 0) if prev else 0
+        lines = max(int(lines), prev_n)
+        if prev_n == int(lines):
             continue
         await db_exec(
             "DELETE FROM reports WHERE day=? AND employee=? AND category=?",
@@ -453,8 +487,18 @@ async def start_dmboard_watcher(
                     fetch_task=client.fetch_task,
                     send=send,
                 )
+                stats_totals: dict[str, int] = {}
+                try:
+                    day_iso = datetime.now(TASHKENT).date().isoformat()
+                    csv_text = await client.fetch_operator_stats(day_iso)
+                    stats_totals = parse_operator_stats_csv(csv_text)
+                except Exception:
+                    log.exception("DMBoard statistics CSV failed")
                 await sync_schet_tsd_from_board(
-                    cards, db_exec=db_exec, db_fetchone=db_fetchone
+                    cards,
+                    db_exec=db_exec,
+                    db_fetchone=db_fetchone,
+                    extra_totals=stats_totals,
                 )
             except asyncio.CancelledError:
                 raise

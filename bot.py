@@ -1086,6 +1086,17 @@ async def employee_tg_map() -> dict[str, int]:
     return out
 
 
+async def _merge_auto_day_cats(emp: str, today_iso: str, agg: dict[str, int]) -> dict[str, int]:
+    out = dict(agg)
+    for cat in CATEGORIES:
+        if cat in MANUAL_INPUT_CATEGORIES:
+            continue
+        v = await sum_day(today_iso, emp, cat)
+        if v > 0:
+            out[cat] = max(int(out.get(cat) or 0), v)
+    return out
+
+
 async def _session_agg_for_employee(emp: str) -> dict[str, int]:
     today_iso = today_local().isoformat()
     agg: dict[str, int] = {}
@@ -1110,6 +1121,7 @@ async def _session_agg(uid: int, emp: str, state: dict | None) -> dict[str, int]
             v = await sum_day(today_iso, emp, cat)
             if v > 0:
                 agg[cat] = v
+    agg = await _merge_auto_day_cats(emp, today_iso, agg)
     etg_map = await employee_tg_map()
     return await enrich_session_agg_from_hub(emp, today_iso, agg, employee_tg_map=etg_map)
 
@@ -1741,6 +1753,7 @@ async def finalize_report(message: Message):
     for it in state["session"]:
         agg[it["category"]] = agg.get(it["category"], 0) + int(it["added"])
     etg_map = await employee_tg_map()
+    agg = await _merge_auto_day_cats(emp, today_iso, agg)
     agg = await enrich_session_agg_from_hub(emp, today_iso, agg, employee_tg_map=etg_map)
 
     best_cat, best_add = max(agg.items(), key=lambda x: x[1])

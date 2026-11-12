@@ -175,3 +175,58 @@ def test_sync_schet_tsd_writes_line_count():
     ).fetchall()
     assert leftover == []
     conn.close()
+
+
+def test_sync_schet_tsd_keeps_stats_and_never_shrinks():
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        """
+        CREATE TABLE reports (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            day TEXT NOT NULL,
+            period TEXT NOT NULL,
+            tg_id INTEGER NOT NULL,
+            employee TEXT NOT NULL,
+            category TEXT NOT NULL,
+            value INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+    async def db_exec(q, p=()):
+        conn.execute(q, p)
+        conn.commit()
+
+    async def db_fetchone(q, p=()):
+        return conn.execute(q, p).fetchone()
+
+    async def run():
+        await sync_schet_tsd_from_board(
+            [],
+            db_exec=db_exec,
+            db_fetchone=db_fetchone,
+            extra_totals={"Ravshnov Oxunjon": 127, "Анваров Даврбек": 9},
+        )
+        await sync_schet_tsd_from_board(
+            [],
+            db_exec=db_exec,
+            db_fetchone=db_fetchone,
+            extra_totals={"Ravshnov Oxunjon": 10},
+        )
+
+    asyncio.run(run())
+    from employee_registry import CANONICAL_PULAT
+
+    rows = {
+        r[0]: int(r[1])
+        for r in conn.execute(
+            "SELECT employee, value FROM reports WHERE category='Счет ТСД'"
+        )
+    }
+    assert rows[CANONICAL_PULAT] == 9
+    ox = [k for k in rows if "Oxunjon" in k]
+    assert ox, rows
+    assert rows[ox[0]] == 127
+    conn.close()

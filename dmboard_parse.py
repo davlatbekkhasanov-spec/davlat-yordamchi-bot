@@ -194,6 +194,38 @@ def is_schet_tsd_template(template: str) -> bool:
     return "счет" in t
 
 
+def parse_operator_stats_csv(text: str) -> dict[str, int]:
+    """Исполнитель → Строк from DMBoard statistics export (by_operator)."""
+    totals: dict[str, int] = {}
+    lines = (text or "").replace("\ufeff", "").splitlines()
+    header_i = -1
+    cols: list[str] = []
+    for i, line in enumerate(lines):
+        parts = [p.strip() for p in line.split(";")]
+        if parts and parts[0] == "Исполнитель" and "Строк" in parts:
+            header_i = i
+            cols = parts
+            break
+    if header_i < 0 or "Строк" not in cols:
+        return totals
+    strok_i = cols.index("Строк")
+    for line in lines[header_i + 1 :]:
+        parts = [p.strip() for p in line.split(";")]
+        if len(parts) <= strok_i or not parts[0]:
+            continue
+        raw = parts[strok_i].replace(" ", "").replace("\xa0", "")
+        raw = raw.replace(",", ".")
+        try:
+            n = int(float(raw))
+        except ValueError:
+            continue
+        if n <= 0:
+            continue
+        name = parts[0]
+        totals[name] = totals.get(name, 0) + n
+    return totals
+
+
 def sum_completed_schet_lines(cards: list[dict[str, Any]]) -> dict[str, int]:
     """Closed Счет+Расход line counts per raw worker name on the board."""
     totals: dict[str, int] = {}

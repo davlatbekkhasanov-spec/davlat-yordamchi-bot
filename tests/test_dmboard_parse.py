@@ -13,6 +13,7 @@ from dmboard_parse import (
     parse_board,
     parse_executors,
     parse_login_flash,
+    parse_operator_stats_csv,
     parse_task_spec,
     spec_comment,
     spec_wait,
@@ -124,6 +125,22 @@ def test_taken_and_done_text():
     assert "Daurbek" not in daurbek_taken
     diyor_done = format_done_message(parse_board(BOARD)[2], spec, "Зайниддинов Диёрбек")
     assert "Mustafoev Abdullo закончил сборку" in diyor_done
+
+
+def test_operator_stats_csv_strok():
+    csv = (
+        "\ufeffDMBoard — статистика по исполнителям\n"
+        "Период;2026-11-12 — 2026-11-12\n"
+        "\n"
+        "Исполнитель;Заданий;Строк;Сек/задание\n"
+        "Ravshnov Oxunjon;21;127;571,4\n"
+        "Анваров Даврбек;4;9;267,5\n"
+        "Равшанов Зиёдулло;6;84;2337,2\n"
+    )
+    totals = parse_operator_stats_csv(csv)
+    assert totals["Ravshnov Oxunjon"] == 127
+    assert totals["Анваров Даврбек"] == 9
+    assert totals["Равшанов Зиёдулло"] == 84
 
 
 def test_login_lockout_backoff():

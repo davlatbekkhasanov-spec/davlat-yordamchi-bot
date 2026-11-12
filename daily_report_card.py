@@ -31,14 +31,17 @@ BOT_ORDER = (
     "martekovka", "navbatchi", "ishxona", "faceid",
 )
 # Ballari kategoriya qatoriga — bot_total ga qo'shilmaydi
-HUB_CATEGORY_BOT_KEYS = frozenset({"mesta", "inventarizatsiya", "prihod", "martekovka"})
+HUB_CATEGORY_BOT_KEYS = frozenset({"mesta", "inventarizatsiya", "prihod", "proverka", "martekovka"})
 HUB_CATEGORY_MAP = {
     "mesta": "Места хр",
     "inventarizatsiya": "Пересчет товаров",
     "prihod": "Приход",
+    "proverka": "Проверка сборки",
     "martekovka": "Маркеровка",
 }
-HUB_ONLY_CATEGORIES = frozenset({"Места хр", "Пересчет товаров", "Приход", "Маркеровка"})
+HUB_ONLY_CATEGORIES = frozenset(
+    {"Места хр", "Пересчет товаров", "Приход", "Проверка сборки", "Маркеровка"}
+)
 BOT_BADGE = {
     "omborga": ("OM", (0, 175, 210)),
     "ombor": ("OX", (255, 130, 45)),
@@ -55,6 +58,7 @@ BOT_BADGE = {
 MESTA_NORM_MIN = 3
 INV_NORM_MIN = 2
 PRIHOD_NORM_MIN = 3
+PROVERKA_NORM_MIN = 2
 MARTEKOVKA_NORM_SEC = 20
 
 # Ranglar (referens)
@@ -100,6 +104,7 @@ class DailyReportCardData:
     best_add: int = 0
     overall_text: str = ""
     bots: list[BotRow] = field(default_factory=list)
+    hub_events: dict[str, str] = field(default_factory=dict)
     cat_total: int = 0
     bot_total: int = 0
     grand_total: int = 0
@@ -311,6 +316,20 @@ def _prihod_scoring(summary: str) -> tuple[int, int, int, int]:
     return poz, work_sec, saved_sec, (poz + bonus_pts)
 
 
+def _proverka_scoring(summary: str) -> tuple[int, int, int, int]:
+    """(poz, work_sec, saved_sec, points) — Hisobchi Проверка сборки, 1 poz = 2 daq."""
+    poz, work_sec, pause_sec, saved_sec = _hub_session_times(summary)
+    if not poz and not work_sec:
+        return 0, work_sec, 0, 0
+    if not saved_sec and poz:
+        saved_sec = max(
+            0,
+            int((poz * PROVERKA_NORM_MIN - work_sec / 60.0 - pause_sec / 60.0) * 60),
+        )
+    bonus_pts = hub_teje_bonus(poz, work_sec, pause_sec, PROVERKA_NORM_MIN)
+    return poz, work_sec, saved_sec, (poz + bonus_pts)
+
+
 def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
     """
     Ochko qoidalari (kelishilgan):
@@ -321,6 +340,7 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
     mesta: tejash÷3 (1 poz=3 daq norma; tez ishlasa ball)
     inventarizatsiya: tejash÷2 (1 poz=2 daq norma; tez ishlasa ball)
     prihod: tejash÷3 (1 poz=3 daq norma; Hisobchi bot)
+    proverka: tejash÷2 (1 poz=2 daq norma; Hisobchi Проверка сборки)
     ishxona: ochiq shikoyat × (−40); bartaraf/rad = 0
     faceid: ball= qiymati to'g'ridan-to'g'ri (kech/qarz/bonus yig'indisi)
     navbatchi: ball= qiymati to'g'ridan-to'g'ri (navbatchilik hisoboti)
@@ -410,6 +430,11 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
         if not poz and not ish_sec:
             return 0, 0
         return pts, ish_sec
+    if key == "proverka":
+        poz, ish_sec, saved_sec, pts = _proverka_scoring(s)
+        if not poz and not ish_sec:
+            return 0, 0
+        return pts, ish_sec
     if key == "martekovka":
         poz_m = re.search(r"poz\s*(\d+)", sl)
         poz = int(poz_m.group(1)) if poz_m else 0
@@ -443,7 +468,7 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
     s = summary or ""
     sl = s.lower()
     if not s:
-        return [("holat", "—")]
+        return [("Статус", "—")]
     if key == "omborga":
         reys = re.search(r"reys\s*(\d+)", sl)
         ish_m = re.search(r"ish\s+([\d:]+)", sl)
@@ -452,7 +477,7 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
         ish_sec = _parse_omborga_time(ish_m.group(1)) if ish_m else work_sec
         out = [
             ("reys", r),
-            ("ish vaqti", _fmt_work_duration(ish_sec)),
+            ("Время работы", _fmt_work_duration(ish_sec)),
             ("jami vaqt", _fmt_work_duration(work_sec)),
         ]
         if dam_m:
@@ -460,9 +485,9 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
             out.insert(2, ("dam", _fmt_work_duration(dam_sec)))
         return out
     if key == "ombor":
-        return [("ish vaqti", _fmt_hms(work_sec)), ("son", str(work_sec))]
+        return [("Время работы", _fmt_hms(work_sec)), ("сек", str(work_sec))]
     if key == "yuk":
-        return [("ish vaqti", _fmt_short(work_sec))]
+        return [("Время работы", _fmt_short(work_sec))]
     if key == "sklad":
         return [("ma'lumot", _truncate(s, 28))]
     if key == "ishxona":
@@ -484,7 +509,7 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
         poz, _, saved_sec, pts = _mesta_scoring(s)
         return [
             ("pozitsiya", str(poz)),
-            ("ish vaqti", _fmt_work_duration(work_sec)),
+            ("Время работы", _fmt_work_duration(work_sec)),
             ("tejash", _fmt_work_duration(saved_sec)),
             ("kaizen bonus", str(max(0, pts - poz))),
         ]
@@ -492,7 +517,7 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
         poz, _, saved_sec, pts = _inventarizatsiya_scoring(s)
         return [
             ("pozitsiya", str(poz)),
-            ("ish vaqti", _fmt_work_duration(work_sec)),
+            ("Время работы", _fmt_work_duration(work_sec)),
             ("tejash", _fmt_work_duration(saved_sec)),
             ("kaizen bonus", str(max(0, pts - poz))),
         ]
@@ -500,7 +525,15 @@ def _bot_metrics(key: str, summary: str, work_sec: int) -> list[tuple[str, str]]
         poz, _, saved_sec, pts = _prihod_scoring(s)
         return [
             ("pozitsiya", str(poz)),
-            ("ish vaqti", _fmt_work_duration(work_sec)),
+            ("Время работы", _fmt_work_duration(work_sec)),
+            ("tejash", _fmt_work_duration(saved_sec)),
+            ("kaizen bonus", str(max(0, pts - poz))),
+        ]
+    if key == "proverka":
+        poz, _, saved_sec, pts = _proverka_scoring(s)
+        return [
+            ("pozitsiya", str(poz)),
+            ("Время работы", _fmt_work_duration(work_sec)),
             ("tejash", _fmt_work_duration(saved_sec)),
             ("kaizen bonus", str(max(0, pts - poz))),
         ]
@@ -557,6 +590,7 @@ async def build_card_data(
     events: dict[str, str] = {}
     if tg_set:
         events = await fetch_merged_latest_by_bot(tg_set, day_iso)
+    data.hub_events = dict(events)
     hub_pts = hub_category_points(events)
     merged_agg = dict(session_agg)
     for cat, pts in hub_pts.items():
@@ -567,21 +601,23 @@ async def build_card_data(
     period_sum = 0
     cat_total = 0
     for cat in categories:
-        if cat not in merged_agg:
-            continue
-        added = int(merged_agg[cat])
-        if added <= 0:
-            continue
-        if cat in HUB_ONLY_CATEGORIES:
+        added = int(merged_agg.get(cat) or 0)
+        db_today = await sum_day(day_iso, employee, cat)
+        if cat == "Счет ТСД":
+            added = max(added, db_today)
+            today = added
+        elif cat in HUB_ONLY_CATEGORIES:
             # Hub kategoriyalari uchun "Бугун" ustunida ham ochko ko'rsatiladi.
             today = added
         else:
-            today = await sum_day(day_iso, employee, cat)
+            today = db_today
+        if added <= 0 and today <= 0:
+            continue
         per = await sum_period(period, employee, cat)
         plan = await get_plan(period, employee, cat)
         norm = int(plan) if plan else today
         period_sum += per
-        ytxt = "йўқ"
+        ytxt = "нет"
         if day_has_any:
             if await day_has_any(yday_iso, employee, cat):
                 ytxt = str(await sum_day(yday_iso, employee, cat))
@@ -701,9 +737,9 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
     hdr_b = M + 108
     draw.rounded_rectangle((M + 6, M + 6, W - M - 6, hdr_b), radius=14, fill=TEAL_D)
     draw.rounded_rectangle((M + 6, M + 6, W - M - 6, hdr_b - 28), radius=14, fill=TEAL)
-    draw.text((M + 28, M + 18), "КУНЛИК ҲИСОБОТ (ЯКУН)", fill=WHITE, font=f_title)
+    draw.text((M + 28, M + 18), "ЕЖЕДНЕВНЫЙ ОТЧЁТ (ИТОГ)", fill=WHITE, font=f_title)
     draw.text((M + 28, M + 58), f"📅  {data.day_iso}     👤  {data.employee}", fill=WHITE, font=f_body)
-    draw.text((M + 28, M + 80), f"🗓  Период (2-сана): {data.period}", fill=(220, 240, 255), font=f_small)
+    draw.text((M + 28, M + 80), f"🗓  Период (со 2-го): {data.period}", fill=(220, 240, 255), font=f_small)
 
     if avatar:
         try:
@@ -730,11 +766,11 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
     c3x = c2x + c2w + 12
 
     _panel(draw, (lx, y, lx + c1w, y + top_h))
-    draw.text((lx + 16, y + 12), "📊  ФАОЛИЯТ ВА КЎРСАТКИЧЛАР", fill=ACCENT, font=f_head)
+    draw.text((lx + 16, y + 12), "📊  АКТИВНОСТЬ И ПОКАЗАТЕЛИ", fill=ACCENT, font=f_head)
 
     ty = y + 46
     cols_x = [lx + 14, lx + c1w - 248, lx + c1w - 188, lx + c1w - 128, lx + c1w - 68]
-    for i, h in enumerate(("ФАОЛИЯТ", "ОЧКО", "БУГУН", "ПЕРИОД", "НОРМА")):
+    for i, h in enumerate(("АКТИВНОСТЬ", "ОЧКИ", "СЕГОДНЯ", "ПЕРИОД", "НОРМА")):
         draw.text((cols_x[i], ty), h, fill=MUTED, font=f_small)
     ty += 24
     draw.line((lx + 10, ty, lx + c1w - 10, ty), fill=TRACK, width=2)
@@ -752,40 +788,40 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
     draw.text((lx + 14, y + top_h - 28), f"🔥  {_truncate(data.overall_text, 48)}", fill=ORANGE, font=f_small)
 
     _panel(draw, (c2x, y, c2x + c2w, y + top_h))
-    draw.text((c2x + 14, y + 12), "📋  ОЧКО ҲИСОБЛАШ", fill=ACCENT, font=f_head)
+    draw.text((c2x + 14, y + 12), "📋  РАСЧЁТ ОЧКОВ", fill=ACCENT, font=f_head)
     ry = y + 48
     for rule in (
-        "• To'liq va sifatli ish — +5",
-        "• TSD faol — +6",
-        "• Xato/kamchilik — minus",
-        "• Boshqa botlar — vaqt/reys",
+        "• Полная качественная работа — +5",
+        "• Активный ТСД — +6",
+        "• Ошибка/недочёт — минус",
+        "• Другие боты — время/рейс",
     ):
         draw.text((c2x + 14, ry), rule, fill=MUTED, font=f_body)
         ry += 28
     ry += 8
-    draw.text((c2x + 14, ry), f"Yordamchi: +{data.cat_total}", fill=GREEN, font=f_bold)
+    draw.text((c2x + 14, ry), f"Помощник: +{data.cat_total}", fill=GREEN, font=f_bold)
     ry += 26
-    draw.text((c2x + 14, ry), f"Boshqa botlar: +{data.bot_total}", fill=GREEN, font=f_bold)
+    draw.text((c2x + 14, ry), f"Другие боты: +{data.bot_total}", fill=GREEN, font=f_bold)
 
     # Score box — referens: katta raqam = bot ochko
     _panel(draw, (c3x, y, c3x + c3w, y + top_h), fill=PANEL2, outline=ACCENT, radius=14, width=2)
     draw.rectangle((c3x + 8, y + 8, c3x + c3w - 8, y + top_h - 8), outline=(0, 90, 105), width=1)
-    draw.text((c3x + 18, y + 16), "ЖАМИ ОЧКО", fill=MUTED, font=f_body)
+    draw.text((c3x + 18, y + 16), "ИТОГО ОЧКОВ", fill=MUTED, font=f_body)
     draw.text((c3x + 18, y + 42), f"+{data.bot_total}", fill=GREEN, font=f_score)
-    draw.text((c3x + 18, y + 108), "БУГУН", fill=ACCENT, font=f_head)
+    draw.text((c3x + 18, y + 108), "СЕГОДНЯ", fill=ACCENT, font=f_head)
     draw.text((c3x + 18, y + 138), f"📅  Период: {data.period_sum}", fill=WHITE, font=f_small)
-    draw.text((c3x + 18, y + 160), f"⏱  Ish vaqti: {data.total_work}", fill=WHITE, font=f_small)
-    draw.text((c3x + 18, y + 182), "⏸  Kechikish: yo'q", fill=MUTED, font=f_small)
+    draw.text((c3x + 18, y + 160), f"⏱  Время работы: {data.total_work}", fill=WHITE, font=f_small)
+    draw.text((c3x + 18, y + 182), "⏸  Опоздание: нет", fill=MUTED, font=f_small)
     if data.rank:
-        draw.text((c3x + 18, y + 210), f"🏆  {data.rank}-o'rin ({data.rank_total} xodim)", fill=GOLD, font=f_bold)
-    draw.text((c3x + 18, y + 238), f"Jami: +{data.grand_total}", fill=MUTED, font=f_small)
+        draw.text((c3x + 18, y + 210), f"🏆  {data.rank}-е место ({data.rank_total} сотр.)", fill=GOLD, font=f_bold)
+    draw.text((c3x + 18, y + 238), f"Итого: +{data.grand_total}", fill=MUTED, font=f_small)
 
     y += top_h + 16
 
     # Bots section — referens: har bir qator chip ustunlari
     bot_sec_h = 430
     _panel(draw, (lx, y, W - M - 14, y + bot_sec_h))
-    draw.text((lx + 16, y + 12), "🤖  БОШҚА БОТЛАР (БУГУН)", fill=ACCENT, font=f_head)
+    draw.text((lx + 16, y + 12), "🤖  ДРУГИЕ БОТЫ (СЕГОДНЯ)", fill=ACCENT, font=f_head)
 
     by = y + 50
     row_h = 68
@@ -808,7 +844,7 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
         draw.text((W - M - 40 - sw, by + 22), sc, fill=GREEN if bot.score else MUTED, font=f_head)
         by += row_h + 8
 
-    draw.text((lx + 16, y + bot_sec_h - 32), f"📌  JAMI BOSHQ BOTLARDAN: +{data.bot_total}", fill=GOLD, font=f_head)
+    draw.text((lx + 16, y + bot_sec_h - 32), f"📌  ИТОГО С ДРУГИХ БОТОВ: +{data.bot_total}", fill=GOLD, font=f_head)
     y += bot_sec_h + 14
 
     # Bottom
@@ -818,8 +854,8 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
 
     _panel(draw, (lx, y, lx + half, y + bot_h))
     _panel(draw, (rx, y, W - M - 14, y + bot_h))
-    draw.text((lx + 16, y + 12), "📈  КУНЛИК ФОЙДАЛИЛИК РЕЙТИНГИ", fill=ACCENT, font=f_head)
-    draw.text((rx + 16, y + 12), "✅  БАЖАРИЛГАН ИШЛАР (БУГУН)", fill=ACCENT, font=f_head)
+    draw.text((lx + 16, y + 12), "📈  РЕЙТИНГ ЭФФЕКТИВНОСТИ ЗА ДЕНЬ", fill=ACCENT, font=f_head)
+    draw.text((rx + 16, y + 12), "✅  ВЫПОЛНЕННЫЕ РАБОТЫ (СЕГОДНЯ)", fill=ACCENT, font=f_head)
 
     ly = y + 48
     for lead in data.leaders:
@@ -845,14 +881,14 @@ def render_daily_report_png(data: DailyReportCardData, avatar: bytes | None = No
 
 
 def build_demo_card_data() -> DailyReportCardData:
-    y = "йўқ"
+    y = "нет"
     data = DailyReportCardData(
         day_iso="2026-05-29",
         employee="Mustafoev Abdullo",
         period="2026-05",
         best_cat="Счет ТСД",
         best_add=6,
-        overall_text="Кеча маълумот йўқ. Бугун яхши старт! 💪",
+        overall_text="За вчера данных нет. Сегодня — хороший старт! 💪",
         categories=[
             CategoryRow("Приход", 5, 5, 5, 5, y),
             CategoryRow("Перемещение", 5, 5, 5, 5, y),
@@ -860,14 +896,14 @@ def build_demo_card_data() -> DailyReportCardData:
             CategoryRow("Счет ТСД", 6, 6, 6, 6, y),
             CategoryRow("Маркеровка", 5, 5, 5, 5, y),
             CategoryRow("АРМ диспетчер", 6, 6, 6, 6, y),
-            CategoryRow("Исправление пересортицы", 5, 5, 5, 5, y),
+            CategoryRow("Проверка сборки", 5, 5, 5, 5, y),
             CategoryRow("Переоценка", 5, 5, 5, 5, y),
             CategoryRow("Пересчет товаров", 5, 5, 5, 5, y),
             CategoryRow("Места хр", 5, 5, 5, 5, y),
         ],
         bots=[
             BotRow("omborga", "OMBORGA", "Reys: 4, yuk 209m, ish 0:27, dam 0:16", 18, []),
-            BotRow("ombor", "OMBOR", "#1 🙋 Хизмат сўрови: бajarilди, 54 soniya", 22, []),
+            BotRow("ombor", "OMBOR", "#1 🙋 Заявка сервиса: выполнено, 54 сек", 22, []),
             BotRow("yuk", "YUK", "Yuk #1: ish vaqti 0:39", 17, []),
             BotRow("sklad", "SKLAD", "Papka Datery: sanaldi 1, joy 1, xato 0, kun 2/36", 5, []),
             BotRow("ishxona", "ISHXONA", "Shikoyat (Mustafoev Abdullo): Test2", 0, []),
