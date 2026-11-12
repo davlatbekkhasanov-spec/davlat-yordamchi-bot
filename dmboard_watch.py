@@ -27,8 +27,12 @@ from dmboard_parse import (
     sum_completed_schet_lines,
 )
 from employee_registry import (
+    CANONICAL_ABDULLO,
+    CANONICAL_BEHZOD,
     CANONICAL_DAURBEK,
     CANONICAL_DIYORBEK,
+    CANONICAL_PULAT,
+    CANONICAL_SHOXIJAXON,
     is_female_employee,
     resolve_employee_tg_id,
     tsd_credit_employee,
@@ -37,6 +41,16 @@ from metrics_import import period_key_for_day
 
 SCHET_TSD_CAT = "Счет ТСД"
 SCHET_TEMPLATE = "Счет+Расход. (МХ)2"
+TSD_PICKERS = (
+    "Ravshanov Oxunjon",
+    "Ravshanov Ziyodullo",
+    CANONICAL_SHOXIJAXON,
+    CANONICAL_PULAT,
+    CANONICAL_ABDULLO,
+    "Sagdullaev Yunus",
+    "Toxirov Muslimbek",
+    CANONICAL_BEHZOD,
+)
 TASHKENT = ZoneInfo("Asia/Tashkent")
 
 SendFn = Callable[[str], Awaitable[Any]]
@@ -237,7 +251,36 @@ def _display_worker(raw: str) -> str:
     return tsd_credit_employee(raw) or raw or "—"
 
 
-def format_taken_message(card: dict[str, Any], spec: dict[str, str], worker: str) -> str:
+def in_progress_picker_names(cards: list[dict[str, Any]]) -> set[str]:
+    busy: set[str] = set()
+    for card in cards:
+        if card.get("status") != "inProgress":
+            continue
+        raw = str(card.get("worker") or card.get("tsd") or "").strip()
+        if not raw:
+            continue
+        busy.add(_display_worker(raw))
+    return busy
+
+
+def free_picker_names(cards: list[dict[str, Any]]) -> list[str]:
+    busy = in_progress_picker_names(cards)
+    return [name for name in TSD_PICKERS if name not in busy]
+
+
+def format_free_staff_block(names: list[str]) -> str:
+    if not names:
+        return "👥 <b>Свободные сотрудники:</b> нет"
+    lines = "\n".join(f"• {_esc(name)}" for name in names)
+    return f"👥 <b>Свободные сотрудники:</b>\n{lines}"
+
+
+def format_taken_message(
+    card: dict[str, Any],
+    spec: dict[str, str],
+    worker: str,
+    free_names: list[str] | None = None,
+) -> str:
     name = _display_worker(worker)
     female = is_female_employee(name=name)
     verb = "взяла заказ" if female else "взял заказ"
@@ -260,6 +303,8 @@ def format_taken_message(card: dict[str, Any], spec: dict[str, str], worker: str
     bits.append(f"⏱ Взял через <b>{_esc(wait)}</b>" if not female else f"⏱ Взяла через <b>{_esc(wait)}</b>")
     if lines:
         bits.append(f"📦 {_esc(lines)}")
+    if free_names is not None:
+        bits.append(format_free_staff_block(free_names))
     return "\n".join(bits)
 
 
@@ -350,6 +395,7 @@ async def process_snapshot(
         log.info("DMBoard seed: %s tasks remembered, no backlog flood", len(cards))
         return True
 
+    free_names = free_picker_names(cards)
     for card in cards:
         uid = card["uid"]
         status = card["status"]
@@ -371,7 +417,7 @@ async def process_snapshot(
         worker = _pick_worker(card, spec, html_text)
 
         if need_taken:
-            await send(format_taken_message(card, spec, worker))
+            await send(format_taken_message(card, spec, worker, free_names=free_names))
             taken_sent = 1
         if need_done:
             await send(format_done_message(card, spec, worker))

@@ -123,9 +123,17 @@ def test_taken_and_done_text():
     assert "3:30" in taken
     assert "закончил сборку" in done
     assert "Комментарий (места): <b>A-14</b>" in done
-    daurbek_taken = format_taken_message(card, spec, "Анваров Даврбек")
+    daurbek_taken = format_taken_message(
+        card,
+        spec,
+        "Анваров Даврбек",
+        free_names=["Ravshanov Oxunjon", CANONICAL_ABDULLO],
+    )
     assert "Rajabboev Pulat взял заказ" in daurbek_taken
     assert "Daurbek" not in daurbek_taken
+    assert "Свободные сотрудники" in daurbek_taken
+    assert "Ravshanov Oxunjon" in daurbek_taken
+    assert CANONICAL_ABDULLO in daurbek_taken
     diyor_done = format_done_message(parse_board(BOARD)[2], spec, "Зайниддинов Диёрбек")
     assert "Mustafoev Abdullo закончил сборку" in diyor_done
 

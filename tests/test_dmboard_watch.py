@@ -12,7 +12,12 @@ sys.path.insert(0, ROOT)
 import asyncio
 
 from dmboard_parse import parse_board
-from dmboard_watch import ensure_dmboard_schema, process_snapshot, sync_schet_tsd_from_board
+from dmboard_watch import (
+    ensure_dmboard_schema,
+    free_picker_names,
+    process_snapshot,
+    sync_schet_tsd_from_board,
+)
 
 
 def _db():
@@ -80,6 +85,8 @@ def test_seed_then_take_and_done():
         assert len(sent) == 1
         assert "взял заказ" in sent[0]
         assert "2:33" in sent[0]
+        assert "Свободные сотрудники" in sent[0]
+        assert "Ibodullaev Shoxijaxon" not in sent[0].split("Свободные сотрудники", 1)[1]
         done = dict(taken, status="completed")
         await process_snapshot(
             [done],
@@ -104,6 +111,28 @@ def test_seed_then_take_and_done():
 
     asyncio.run(run())
     conn.close()
+
+
+def test_daurbek_busy_means_pulat_not_free():
+    cards = [
+        {
+            "uid": "a",
+            "status": "inProgress",
+            "worker": "Анваров Даврбек",
+            "tsd": "А Даврбек",
+        },
+        {
+            "uid": "b",
+            "status": "queue",
+            "worker": "",
+            "tsd": "",
+        },
+    ]
+    from employee_registry import CANONICAL_PULAT
+
+    free = free_picker_names(cards)
+    assert CANONICAL_PULAT not in free
+    assert "Ravshanov Oxunjon" in free
 
 
 def test_sync_schet_tsd_writes_line_count():
