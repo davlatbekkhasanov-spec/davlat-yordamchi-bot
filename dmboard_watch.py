@@ -42,11 +42,14 @@ from metrics_import import period_key_for_day
 
 SCHET_TSD_CAT = "Счет ТСД"
 SCHET_TEMPLATE = "Счет+Расход. (МХ)2"
-TSD_PICKERS = (
+TSD_ASSEMBLERS = (
     "Ravshanov Oxunjon",
     "Ravshanov Ziyodullo",
-    CANONICAL_SHOXIJAXON,
     CANONICAL_PULAT,
+)
+TSD_PICKERS = (
+    *TSD_ASSEMBLERS,
+    CANONICAL_SHOXIJAXON,
     CANONICAL_ABDULLO,
     "Toxirov Muslimbek",
     "Sagdullaev Yunus",
@@ -54,8 +57,14 @@ TSD_PICKERS = (
     CANONICAL_BEHZOD,
 )
 FREE_LIST_LABELS = {
-    "Sagdullaev Yunus": "Оператор Sagdullaev Yunus",
-    CANONICAL_DILNOZA: "Оператор Azatova Dilnoza",
+    "Ravshanov Oxunjon": "Сборка — Ravshanov Oxunjon",
+    "Ravshanov Ziyodullo": "Сборка — Ravshanov Ziyodullo",
+    CANONICAL_PULAT: "Сборка — Rajabboev Pulat",
+    CANONICAL_SHOXIJAXON: "Места хранения — Ibodullaev Shoxijaxon",
+    CANONICAL_ABDULLO: "Места хранения — Mustafoev Abdullo",
+    "Toxirov Muslimbek": "Проверка сборки — Toxirov Muslimbek",
+    "Sagdullaev Yunus": "Оператор — Sagdullaev Yunus",
+    CANONICAL_DILNOZA: "Оператор — Azatova Dilnoza",
     CANONICAL_BEHZOD: "Вакансия",
 }
 TASHKENT = ZoneInfo("Asia/Tashkent")

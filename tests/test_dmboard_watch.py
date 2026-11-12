@@ -139,8 +139,14 @@ def test_daurbek_busy_means_pulat_not_free():
     from dmboard_watch import format_free_staff_block
 
     block = format_free_staff_block(free)
-    assert "Оператор Azatova Dilnoza" in block
-    assert "Оператор Sagdullaev Yunus" in block
+    assert "Оператор — Azatova Dilnoza" in block
+    assert "Оператор — Sagdullaev Yunus" in block
+    assert "Места хранения — Ibodullaev Shoxijaxon" in block
+    assert "Места хранения — Mustafoev Abdullo" in block
+    assert "Проверка сборки — Toxirov Muslimbek" in block
+    assert "Сборка — Ravshanov Oxunjon" in block
+    assert "Проверяющий" not in block
+    assert "Местач" not in block
     assert "Вакансия" in block
     assert "Ganiev Behzod" not in block
     ziyo_free = free_picker_names(cards, extra_busy="Равшанов Зиёдулло")
