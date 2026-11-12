@@ -113,7 +113,7 @@ def parse_board(html_text: str) -> list[dict[str, Any]]:
                     warehouse = parts[0]
                 if len(parts) > 1:
                     template = " · ".join(parts[1:])
-            lines, tsd, worker, counterparty = _parse_meta(inner)
+            lines, tsd, worker, counterparty = _parse_meta(inner, status=status)
             tasks.append(
                 {
                     "uid": uid,
@@ -130,7 +130,14 @@ def parse_board(html_text: str) -> list[dict[str, Any]]:
     return tasks
 
 
-def _parse_meta(inner: str) -> tuple[str, str, str, str]:
+def _is_staff_name(name: str) -> bool:
+    from employee_registry import TG_EMPLOYEE, tsd_credit_employee
+
+    cred = tsd_credit_employee(name)
+    return bool(cred) and cred in set(TG_EMPLOYEE.values())
+
+
+def _parse_meta(inner: str, status: str = "") -> tuple[str, str, str, str]:
     meta_m = re.search(
         r'<span class="task-meta">(.*)',
         inner,
@@ -150,8 +157,11 @@ def _parse_meta(inner: str) -> tuple[str, str, str, str]:
             rest.append(s)
     if rest:
         if len(rest) == 1:
-            # Queue cards usually only have the counterparty.
-            counterparty = rest[0]
+            # Queue: client. inProgress with only a person name: the picker.
+            if status in ("inProgress", "completed") and _is_staff_name(rest[0]):
+                worker = rest[0]
+            else:
+                counterparty = rest[0]
         else:
             worker = rest[0]
             counterparty = rest[-1]

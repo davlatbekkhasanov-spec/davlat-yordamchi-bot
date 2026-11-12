@@ -91,6 +91,24 @@ def test_parse_board_columns():
     assert by_status["completed"]["uid"] == "3c08b7da-ddcc-11f1-a319-d85ed3ae80d9"
 
 
+def test_inprogress_lone_staff_name_is_worker():
+    html = """
+    <section class="column" data-status="inProgress">
+      <a class="task" href="/tasks/ziyo">
+        <span class="task-number">00-00024985</span>
+        <span class="task-line">Центральный склад · Перемещ. товаров (МХ)</span>
+        <span class="task-meta">
+          <span>1 стр.</span>
+          <span>Равшанов Зиёдулло</span>
+        </span>
+      </a>
+    </section>
+    """
+    card = parse_board(html)[0]
+    assert card["worker"] == "Равшанов Зиёдулло"
+    assert card["counterparty"] == ""
+
+
 def test_spec_wait_and_comment():
     spec = parse_task_spec(SPEC)
     assert spec_wait(spec) == "3:30"

@@ -133,6 +133,18 @@ def test_daurbek_busy_means_pulat_not_free():
     free = free_picker_names(cards)
     assert CANONICAL_PULAT not in free
     assert "Ravshanov Oxunjon" in free
+    from employee_registry import CANONICAL_DILNOZA, CANONICAL_BEHZOD
+
+    assert CANONICAL_DILNOZA in free
+    from dmboard_watch import format_free_staff_block
+
+    block = format_free_staff_block(free)
+    assert "Оператор Azatova Dilnoza" in block
+    assert "Оператор Sagdullaev Yunus" in block
+    assert "Вакансия" in block
+    assert "Ganiev Behzod" not in block
+    ziyo_free = free_picker_names(cards, extra_busy="Равшанов Зиёдулло")
+    assert "Ravshanov Ziyodullo" not in ziyo_free
 
 
 def test_sync_schet_tsd_writes_line_count():

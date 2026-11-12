@@ -30,6 +30,7 @@ from employee_registry import (
     CANONICAL_ABDULLO,
     CANONICAL_BEHZOD,
     CANONICAL_DAURBEK,
+    CANONICAL_DILNOZA,
     CANONICAL_DIYORBEK,
     CANONICAL_PULAT,
     CANONICAL_SHOXIJAXON,
@@ -47,10 +48,16 @@ TSD_PICKERS = (
     CANONICAL_SHOXIJAXON,
     CANONICAL_PULAT,
     CANONICAL_ABDULLO,
-    "Sagdullaev Yunus",
     "Toxirov Muslimbek",
+    "Sagdullaev Yunus",
+    CANONICAL_DILNOZA,
     CANONICAL_BEHZOD,
 )
+FREE_LIST_LABELS = {
+    "Sagdullaev Yunus": "Оператор Sagdullaev Yunus",
+    CANONICAL_DILNOZA: "Оператор Azatova Dilnoza",
+    CANONICAL_BEHZOD: "Вакансия",
+}
 TASHKENT = ZoneInfo("Asia/Tashkent")
 
 SendFn = Callable[[str], Awaitable[Any]]
@@ -258,20 +265,32 @@ def in_progress_picker_names(cards: list[dict[str, Any]]) -> set[str]:
             continue
         raw = str(card.get("worker") or card.get("tsd") or "").strip()
         if not raw:
+            maybe = str(card.get("counterparty") or "").strip()
+            if maybe:
+                credited = _display_worker(maybe)
+                if credited in TSD_PICKERS:
+                    raw = maybe
+        if not raw:
             continue
         busy.add(_display_worker(raw))
     return busy
 
 
-def free_picker_names(cards: list[dict[str, Any]]) -> list[str]:
+def free_picker_names(
+    cards: list[dict[str, Any]], extra_busy: str = ""
+) -> list[str]:
     busy = in_progress_picker_names(cards)
+    if extra_busy:
+        busy.add(_display_worker(extra_busy))
     return [name for name in TSD_PICKERS if name not in busy]
 
 
 def format_free_staff_block(names: list[str]) -> str:
     if not names:
         return "👥 <b>Свободные сотрудники:</b> нет"
-    lines = "\n".join(f"• {_esc(name)}" for name in names)
+    lines = "\n".join(
+        f"• {_esc(FREE_LIST_LABELS.get(name, name))}" for name in names
+    )
     return f"👥 <b>Свободные сотрудники:</b>\n{lines}"
 
 
@@ -286,6 +305,8 @@ def format_taken_message(
     verb = "взяла заказ" if female else "взял заказ"
     wait = spec_wait(spec) or "—"
     party = card.get("counterparty") or spec.get("Контрагент") or "—"
+    if party and _display_worker(party) == name:
+        party = spec.get("Контрагент") or "—"
     tmpl = card.get("template") or spec.get("Шаблон") or ""
     lines = card.get("lines") or (
         f"{spec.get('Строк отбора') or spec.get('Строк всего') or '—'} стр."
@@ -339,7 +360,12 @@ def _pick_worker(card: dict[str, Any], spec: dict[str, str], html_text: str) -> 
     if card.get("worker"):
         return str(card["worker"])
     tsd = card.get("tsd") or spec.get("ТСД") or ""
-    return tsd
+    if tsd:
+        return str(tsd)
+    party = str(card.get("counterparty") or "")
+    if party and _display_worker(party) in TSD_PICKERS:
+        return party
+    return ""
 
 
 async def _row(db_fetchone: FetchFn, uid: str):
@@ -395,7 +421,6 @@ async def process_snapshot(
         log.info("DMBoard seed: %s tasks remembered, no backlog flood", len(cards))
         return True
 
-    free_names = free_picker_names(cards)
     for card in cards:
         uid = card["uid"]
         status = card["status"]
@@ -417,7 +442,14 @@ async def process_snapshot(
         worker = _pick_worker(card, spec, html_text)
 
         if need_taken:
-            await send(format_taken_message(card, spec, worker, free_names=free_names))
+            await send(
+                format_taken_message(
+                    card,
+                    spec,
+                    worker,
+                    free_names=free_picker_names(cards, extra_busy=worker),
+                )
+            )
             taken_sent = 1
         if need_done:
             await send(format_done_message(card, spec, worker))
