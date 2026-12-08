@@ -3417,6 +3417,14 @@ async def main():
         logging.exception("Startup JSON zaxira xato")
     init_cross_bot_schema()
     try:
+        from hub_yunus_shuxrat_fix import migrate_yunus_shuxrat_attribution
+
+        yx = await migrate_yunus_shuxrat_attribution(db_exec, db_fetchone)
+        if yx.get("moved"):
+            logging.info("Yunus/Shuxrat DB tuzatish: %s", yx["moved"])
+    except Exception:
+        logging.exception("Yunus/Shuxrat migratsiya xato")
+    try:
         from cross_bot_hub import migrate_legacy_hub_tg_ids
 
         n_hub = await migrate_legacy_hub_tg_ids()
