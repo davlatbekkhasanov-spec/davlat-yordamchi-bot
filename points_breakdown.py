@@ -11,11 +11,13 @@ from daily_report_card import (
     BOT_ORDER,
     DailyReportCardData,
     HUB_CATEGORY_BOT_KEYS,
+    HUB_CATEGORY_MAP,
     INV_NORM_MIN,
     MESTA_NORM_MIN,
     _ceil_minutes,
     _inventarizatsiya_scoring,
     _prihod_scoring,
+    _proverka_scoring,
     _mesta_scoring,
     _parse_omborga_time,
     _parse_ombor_duration,
@@ -27,13 +29,13 @@ from employee_tg_map import employee_name_variants, tg_ids_for_employee
 from ranking_broadcast import period_days_through
 
 RULES_FOOTER = (
-    "📐 <b>Ҳисоблаш қоидалари:</b>\n"
-    "Ёрдамчи — 1 бирлик = 1 очко\n"
-    "Омборга — рейс×2 + иш вақти÷2\n"
-    "Омбор — иш вақти×1 · Юк — иш вақти÷2\n"
-    "Склад — саналди×2 · Mesta — poz alohida, faqat tejash bonusi (kaizen) ochko\n"
-    "Inventarizatsiya — poz alohida, faqat tejash bonusi (kaizen) ochko\n"
-    "Ишхона — очиқ шикоят −40"
+    "📐 <b>Правила расчёта:</b>\n"
+    "Помощник — 1 единица = 1 очко\n"
+    "Приём — рейс×2 + рабочее время÷2\n"
+    "Склад-сервис — время×1 · Разгрузка — время÷2\n"
+    "Склад-контроль — посчитано×2 · Места хр — поз отдельно, в очки только бонус экономии (кайдзен)\n"
+    "Пересчёт — поз отдельно, в очки только бонус экономии (кайдзен)\n"
+    "Офис — открытая жалоба −40"
 )
 
 _MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
@@ -51,18 +53,35 @@ _BOT_COLS = (
 )
 
 BOT_SOURCE_CYRL = {
-    "omborga": "Омборга киритиш",
-    "ombor": "Омбор хизмат",
-    "yuk": "Юк жараёни",
-    "sklad": "Склад назорат",
-    "mesta": "Mesta",
-    "inventarizatsiya": "Inventarizatsiya",
-    "navbatchi": "Navbatchi nazorat",
-    "ishxona": "Ишхона шикоят",
-    "faceid": "Face ID davomat",
+    "omborga": "Приём на склад",
+    "ombor": "Склад — сервис",
+    "yuk": "Разгрузка",
+    "sklad": "Склад-контроль",
+    "mesta": "Места хр",
+    "inventarizatsiya": "Инвентаризация",
+    "navbatchi": "Дежурство",
+    "ishxona": "Офис — жалобы",
+    "faceid": "Face ID",
 }
 
 _TG_MAX = 3900
+
+_CAT_TO_HUB_KEY = {cat: key for key, cat in HUB_CATEGORY_MAP.items()}
+
+
+def explain_category_formula(row, card: DailyReportCardData) -> str:
+    """Hub kategoriyalarida poz + bonus, qolganlarda 1:1."""
+    key = _CAT_TO_HUB_KEY.get(row.name)
+    if key:
+        summary = (card.hub_events or {}).get(key) or ""
+        if not summary:
+            bot = next((b for b in card.bots if b.key == key), None)
+            summary = (bot.summary if bot else "") or ""
+        if summary.strip():
+            _, formula = explain_bot_formula(key, summary)
+            if formula and formula != "—":
+                return formula
+    return f"{row.today} ед. (1:1)"
 
 
 def explain_bot_formula(key: str, summary: str) -> tuple[int, str]:
@@ -103,24 +122,30 @@ def explain_bot_formula(key: str, summary: str) -> tuple[int, str]:
         if not poz:
             return 0, "—"
         bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"{poz} поз + бонус {bonus} = {pts}"
     if key == "inventarizatsiya":
         poz, work_sec, saved_sec, pts = _inventarizatsiya_scoring(s)
         if not poz:
             return 0, "—"
         bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"{poz} поз + бонус {bonus} = {pts}"
     if key == "prihod":
         poz, work_sec, saved_sec, pts = _prihod_scoring(s)
         if not poz:
             return 0, "—"
         bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"{poz} поз + бонус {bonus} = {pts}"
+    if key == "proverka":
+        poz, work_sec, saved_sec, pts = _proverka_scoring(s)
+        if not poz:
+            return 0, "—"
+        bonus = max(0, pts - poz)
+        return pts, f"{poz} поз + бонус {bonus} = {pts}"
     if key == "ishxona":
         om = re.search(r"ochiq\s*=\s*(\d+)", sl)
         if om:
             n = int(om.group(1))
-            return pts, f"ochiq {n}×(−40)" if n else (0, "0")
+            return pts, f"открыто {n}×(−40)" if n else (0, "0")
         if "shikoyat" in sl:
             return pts, "−40"
         return pts, "0"
@@ -163,7 +188,7 @@ def _period_table_lines(
 ) -> list[str]:
     """Period jamoa jadvali — bir qator = bir xodim."""
     hdr = (
-        f"{'#':>2} {'Xodim':13} "
+        f"{'#':>2} {'Сотрудник':13} "
         f"{'Kat':>4} {'Ombg':>4} {'Omb':>4} {'Yuk':>3} {'Skl':>3} {'Mes':>3} {'In':>3} "
         f"{'Σ':>5}"
     )
@@ -189,12 +214,12 @@ def _period_table_lines(
 def format_daily_breakdown_html(card: DailyReportCardData) -> str:
     """Bitta xodim kunlik ochko — jadval ping."""
     lines = [
-        "📊 <b>OCHKO JADVALI</b>",
+        "📊 <b>ТАБЛИЦА ОЧКОВ</b>",
         f"👤 {html.escape(card.employee)} · {card.day_iso}",
         "",
     ]
     tbl = [
-        f"{'Manba':<14} {'Hisoblash':<16} {'Ochko':>5}",
+        f"{'Источник':<14} {'Расчёт':<16} {'Очки':>5}",
         "─" * 38,
     ]
     n = 0
@@ -202,8 +227,9 @@ def format_daily_breakdown_html(card: DailyReportCardData) -> str:
         if row.added <= 0:
             continue
         n += 1
+        formula = explain_category_formula(row, card)
         tbl.append(
-            f"{row.name[:14]:<14} {str(row.today) + ' ta (1:1)':<16} {('+' + str(row.added)):>5}"
+            f"{row.name[:14]:<14} {formula[:16]:<16} {('+' + str(row.added)):>5}"
         )
     for bot in card.bots:
         if bot.key in HUB_CATEGORY_BOT_KEYS:
@@ -216,11 +242,11 @@ def format_daily_breakdown_html(card: DailyReportCardData) -> str:
         sign = f"+{bot.score}" if bot.score >= 0 else str(bot.score)
         tbl.append(f"{label:<14} {formula[:16]:<16} {sign:>5}")
     if not n:
-        lines.append("<i>Bugun ochko yo'q</i>")
+        lines.append("<i>Сегодня очков нет</i>")
     else:
         tbl.append("─" * 38)
         tbl.append(
-            f"{'JAMI':<14} {'yord+' + str(card.cat_total) + ' bot+' + str(card.bot_total):<16} "
+            f"{'ИТОГО':<14} {'пом+' + str(card.cat_total) + ' бот+' + str(card.bot_total):<16} "
             f"{'+' + str(card.grand_total):>5}"
         )
         lines.append(_pre_table(tbl))
@@ -267,20 +293,10 @@ async def gather_period_breakdown_rows(
 def build_daily_breakdown_lines(card: DailyReportCardData) -> list[dict[str, str]]:
     """Kunlik hisobot ichidagi «Манба ва ҳисоблаш» qatorlari (kirill)."""
     lines: list[dict[str, str]] = []
-    mesta_bot = next((b for b in card.bots if b.key == "mesta"), None)
-    inv_bot = next((b for b in card.bots if b.key == "inventarizatsiya"), None)
-    prihod_bot = next((b for b in card.bots if b.key == "prihod"), None)
     for row in card.categories:
         if row.added <= 0:
             continue
-        if row.name == "Места хр" and mesta_bot:
-            _, formula = explain_bot_formula("mesta", mesta_bot.summary)
-        elif row.name == "Пересчет товаров" and inv_bot:
-            _, formula = explain_bot_formula("inventarizatsiya", inv_bot.summary)
-        elif row.name == "Приход" and prihod_bot:
-            _, formula = explain_bot_formula("prihod", prihod_bot.summary)
-        else:
-            formula = f"{row.today} бирлик (1:1)"
+        formula = explain_category_formula(row, card)
         lines.append(
             {
                 "source": row.name,
@@ -309,8 +325,8 @@ def build_daily_breakdown_lines(card: DailyReportCardData) -> list[dict[str, str
         sign = f"+{card.adj_total}" if card.adj_total > 0 else str(card.adj_total)
         lines.append(
             {
-                "source": "Қўшимча бонус",
-                "formula": "админ бонус/жарима",
+                "source": "Доп. бонус",
+                "formula": "админ: бонус/штраф",
                 "points": sign,
                 "points_raw": card.adj_total,
             }
@@ -336,14 +352,14 @@ async def build_period_breakdown_html(
     )
 
     header = (
-        "📊 <b>ОЧКО ЖАДВАЛИ</b>\n"
-        f"Период: {period} (2-санадан) · ҳолат: {ref_date.isoformat()}\n"
-        "<i>— = 0 очко · Жами = барча устунлар йиғиндиси</i>\n"
+        "📊 <b>ТАБЛИЦА ОЧКОВ</b>\n"
+        f"Период: {period} (со 2-го числа) · состояние: {ref_date.isoformat()}\n"
+        "<i>— = 0 очков · Итого = сумма всех столбцов</i>\n"
     )
     footer = f"\n{RULES_FOOTER}"
 
     if not rows:
-        return [header + "\n<i>Periodda ochko yo'q</i>\n\n" + footer]
+        return [header + "\n<i>За период очков нет</i>\n\n" + footer]
 
     table_lines = _period_table_lines(rows)
     body = header + "\n" + _pre_table(table_lines)

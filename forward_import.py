@@ -707,19 +707,19 @@ def forward_reject_hint(text: str, *, had_day: bool) -> str:
     """Admin uchun qisqa diagnostika."""
     preview = html.escape(_plain(text)[:90].replace("\n", " "))
     lines = [
-        "⚠️ Bu forward tanilmadi.",
-        f"<i>Matn: {preview or '(boʻsh)'}…</i>",
+        "⚠️ Этот forward не распознан.",
+        f"<i>Текст: {preview or '(пусто)'}…</i>",
     ]
     if not had_day:
         lines.append(
-            "📅 Sana topilmadi — xabarda sana yoki forward sanasi bo‘lishi kerak."
+            "📅 Дата не найдена — в сообщении нужна дата или дата forward."
         )
     lines.extend(
         [
             "",
-            "✅ Ishlaydi: <b>tugagan</b> xabarlar (Yakunlandi, REYTING, Текширув, шикоят).",
-            "❌ Ishlamaydi: faqat rasm/video (matn/caption yo‘q), LIVE yangilanishlar.",
-            "Kategoriya: /import",
+            "✅ Работает: <b>завершённые</b> сообщения (Yakunlandi, REYTING, Текширув, шикоят).",
+            "❌ Не работает: только фото/видео (без текста/подписи), LIVE-обновления.",
+            "Категория: /import",
         ]
     )
     return "\n".join(lines)

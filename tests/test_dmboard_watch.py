@@ -139,19 +139,37 @@ def test_daurbek_busy_means_pulat_not_free():
     from dmboard_watch import format_free_staff_block
 
     block = format_free_staff_block(free)
-    assert "Оператор — Azatova Dilnoza" in block
-    assert "Оператор — Sagdullaev Yunus" in block
-    assert "Кладовщик мест хранения — Ibodullaev Shoxijaxon" in block
-    assert "Кладовщик мест хранения — Mustafoev Abdullo" in block
-    assert "Контролёр — Toxirov Muslimbek" in block
-    assert "Сборщик — Ravshanov Oxunjon" in block
+    assert "Оператор — Дилноза" in block
+    assert "Оператор — Юнус" in block
+    assert "Кладовщик — Шохжахон" in block
+    assert "Кладовщик — Абдулло" in block
+    assert "мест хранения" not in block
+    assert "Контролёр — Муслимбек" in block
+    assert "Сборщик — Охунжон" in block
+    assert "Azatova" not in block
+    assert "Ibodullaev" not in block
+    assert "Ravshanov" not in block
+    assert "Oxunjon" not in block
     assert "Проверяющий" not in block
     assert "Местач" not in block
     assert "Сборка —" not in block
+    assert "Места хранения —" not in block
+    assert "Проверка сборки" not in block
     assert "Вакансия" in block
     assert "Ganiev Behzod" not in block
     ziyo_free = free_picker_names(cards, extra_busy="Равшанов Зиёдулло")
     assert "Ravshanov Ziyodullo" not in ziyo_free
+    from dmboard_watch import faceid_on_shift
+
+    assert faceid_on_shift("keldi 08:01") is True
+    assert faceid_on_shift("keldi 08:01 ketdi 18:02") is False
+    assert faceid_on_shift("") is False
+    only_ox = free_picker_names(
+        cards, present={"Ravshanov Oxunjon", CANONICAL_BEHZOD}
+    )
+    assert "Ravshanov Oxunjon" in only_ox
+    assert CANONICAL_DILNOZA not in only_ox
+    assert CANONICAL_BEHZOD in only_ox
 
 
 def test_sync_schet_tsd_writes_line_count():

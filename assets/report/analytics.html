@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz-Cyrl">
+<html lang="ru">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -12,41 +12,41 @@
     <header class="header">
       <img src="data:image/svg+xml;base64,{{ logo_b64 }}" alt="Kanstik"/>
       <div style="flex:1">
-        <h1>📈 Kaizen тahlil панели</h1>
-        <p class="sub">Ҳар бир ходим · 6 рол · таймлайн · heatmap · норма · ишончлик · экспорт</p>
+        <h1>📈 Панель анализа Kaizen</h1>
+        <p class="sub">Каждый сотрудник · 6 ролей · таймлайн · heatmap · норма · достоверность · экспорт</p>
       </div>
       <div class="badge-db">
-        DB: {{ d.db.reports }} hisobot · {{ d.db.hub_events }} hub · {{ d.db.active_days }} kun
+        DB: {{ d.db.reports }} отчётов · {{ d.db.hub_events }} хаб · {{ d.db.active_days }} дн.
       </div>
     </header>
 
   {% if d.day_fallback %}
     <div class="notice">
-      ⚠️ {{ d.requested_day }} учун маълумот йўқ — охирги фаол кун кўрсатилмоқда: <b>{{ d.day }}</b>
+      ⚠️ За {{ d.requested_day }} данных нет — показан последний активный день: <b>{{ d.day }}</b>
     </div>
   {% endif %}
 
     <div class="toolbar">
-      <label>📅 Сана:
+      <label>📅 Дата:
         <input type="date" id="dayInput" value="{{ d.day }}"/>
       </label>
-      <button type="button" id="btnRefresh">Янгилаш</button>
+      <button type="button" id="btnRefresh">Обновить</button>
       <span id="refreshStatus" style="color:var(--muted);font-size:.8rem"></span>
       <a class="btn" id="btnExport" href="/analytics/export?token={{ token|urlencode }}&day={{ d.day }}">📤 CSV</a>
-      <button type="button" id="btnMobile">📱 Мобил</button>
-      <span style="color:var(--muted);font-size:.88rem">Период {{ d.period }} (2-санадан)</span>
+      <button type="button" id="btnMobile">📱 Мобильный</button>
+      <span style="color:var(--muted);font-size:.88rem">Период {{ d.period }} (со 2-го)</span>
     </div>
 
     <div class="mobile-bar" id="mobileBar">
-      <div class="m-kpi"><b>+{{ d.team_total }}</b><span>Кун</span></div>
-      <div class="m-kpi"><b>{{ d.active_count }}/{{ d.team_size }}</b><span>Фаол</span></div>
+      <div class="m-kpi"><b>+{{ d.team_total }}</b><span>День</span></div>
+      <div class="m-kpi"><b>{{ d.active_count }}/{{ d.team_size }}</b><span>Активны</span></div>
       <div class="m-kpi"><b>{% if d.leader %}{{ d.leader.short_name }}{% else %}—{% endif %}</b><span>Лидер</span></div>
-      <div class="m-kpi"><b>{{ d.team_goal.pct }}%</b><span>Мақсад</span></div>
+      <div class="m-kpi"><b>{{ d.team_goal.pct }}%</b><span>Цель</span></div>
     </div>
 
     <div class="kpi-row" id="kpiRow">
       <div class="kpi">
-        <div class="label">Жами очко (кун)</div>
+        <div class="label">Всего очков (день)</div>
         <div class="value green" id="kpiTotal">+{{ d.team_total }}</div>
         <div class="subv" id="kpiDay">{{ d.day }}</div>
       </div>
@@ -235,10 +235,10 @@
     </div>
 
     <div id="tab-roles" class="panel" style="display:none">
-      <div class="panel-head">📋 Ҳар бир ролдан чиқадиган ҳисоботлар</div>
+      <div class="panel-head">📋 Отчёты по каждой роли</div>
       <div class="panel-charts">
-        <div class="chart-card"><h3>📋 Роллар — кунлик очко</h3><div class="chart-wrap"><canvas id="chartRolePulse"></canvas></div></div>
-        <div class="chart-card"><h3>👥 Рол қамрови (%)</h3><div class="chart-wrap"><canvas id="chartRoleCoverage"></canvas></div></div>
+        <div class="chart-card"><h3>📋 Роли — очки за день</h3><div class="chart-wrap"><canvas id="chartRolePulse"></canvas></div></div>
+        <div class="chart-card"><h3>👥 Охват ролей (%)</h3><div class="chart-wrap"><canvas id="chartRoleCoverage"></canvas></div></div>
       </div>
       <div class="role-grid">
         {% for meta in d.roles %}
@@ -255,7 +255,7 @@
     </div>
 
     <div id="tab-kaizen" class="panel" style="display:none">
-      <div class="panel-head">💡 Kaizen ҳисоботи — {{ d.day }}</div>
+      <div class="panel-head">💡 Отчёт Kaizen — {{ d.day }}</div>
 
       <div class="kaizen-pdca">
         <div class="pdca-card"><span class="pdca-tag">P</span><b>Reja</b><p>{{ d.kaizen_report.pdca.plan }}</p></div>

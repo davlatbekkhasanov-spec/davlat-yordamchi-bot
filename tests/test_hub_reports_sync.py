@@ -84,7 +84,7 @@ def _run():
                     "Счет ТСД",
                     "Маркеровка",
                     "АРМ диспетчер",
-                    "Исправление пересортицы",
+                    "Проверка сборки",
                     "Переоценка",
                     "Пересчет товаров",
                     "Места хр",
@@ -105,9 +105,50 @@ def _run():
             mesta_row = next(c for c in card.categories if c.name == "Места хр")
             assert mesta_row.added == 103, mesta_row
             assert mesta_row.today == 103, mesta_row
-            assert card.cat_total == 103, card.cat_total
+
+            await record_event(
+                tg_id=MUSTAFOEV_TG,
+                day=DAY,
+                bot_key="inventarizatsiya",
+                summary="Проверка сборки: poz 10, ish 10:00, dam 00:00, tejash 10:00, bekor 00:00, kaizen 5",
+            )
+            pts2 = await sync_hub_categories_for_tg(MUSTAFOEV_TG, DAY)
+            assert pts2.get("Проверка сборки") == 15, pts2
+
+            card = await build_card_data(
+                employee="Mustafoev Abdullo",
+                day_iso=DAY,
+                period="2026-06",
+                yday_iso="2026-06-16",
+                session_agg={},
+                categories=[
+                    "Приход",
+                    "Перемещение",
+                    "Фото ТСД",
+                    "Счет ТСД",
+                    "Маркеровка",
+                    "АРМ диспетчер",
+                    "Проверка сборки",
+                    "Переоценка",
+                    "Пересчет товаров",
+                    "Места хр",
+                ],
+                best_cat="",
+                best_add=0,
+                overall_text="test",
+                employees=["Mustafoev Abdullo"],
+                sum_day=sum_day,
+                sum_period=sum_period,
+                get_plan=get_plan,
+                sum_day_total=sum_day_total,
+                employee_tg_map={"Mustafoev Abdullo": MUSTAFOEV_TG},
+                day_has_any=day_has_any,
+            )
+            proverka_row = next(c for c in card.categories if c.name == "Проверка сборки")
+            assert proverka_row.added == 15, proverka_row
+            assert card.cat_total == 118, card.cat_total
             assert card.bot_total == 0, card.bot_total
-            assert card.grand_total == 103, card.grand_total
+            assert card.grand_total == 118, card.grand_total
             return card
 
         return asyncio.run(main())

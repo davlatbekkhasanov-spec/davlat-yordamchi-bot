@@ -43,64 +43,64 @@ def collect_db_stats(db_path: str) -> dict[str, Any]:
 def format_startup_admin_message(stats: dict, maintenance: dict) -> str:
     vol = "✅" if stats.get("volume") else "❌"
     lines = [
-        "🚀 <b>Bot ishga tushdi</b>",
+        "🚀 <b>Бот запущен</b>",
         "",
         f"💾 {html_esc(persistence_status_line(stats.get('db_path', '')))}",
-        f"📊 Hisobotlar: <b>{stats.get('reports', 0)}</b>",
-        f"🔗 Hub yozuvlar: <b>{stats.get('hub_events', 0)}</b>",
-        f"👥 Ulangan xodimlar: <b>{stats.get('links', 0)}</b>",
+        f"📊 Отчёты: <b>{stats.get('reports', 0)}</b>",
+        f"🔗 Записи Hub: <b>{stats.get('hub_events', 0)}</b>",
+        f"👥 Привязанные сотрудники: <b>{stats.get('links', 0)}</b>",
         f"📦 Volume: {vol} ({html_esc(str(stats.get('mount', '—')))})",
     ]
 
     br = maintenance.get("baseline") or {}
     if br.get("restored"):
         lines.append(
-            f"♻️ Baseline tiklandi: {br.get('before', 0)} → {br.get('after', 0)} hisobot"
+            f"♻️ Baseline восстановлен: {br.get('before', 0)} → {br.get('after', 0)} отчётов"
         )
     hp = maintenance.get("hub_purge") or 0
     if hp:
-        lines.append(f"🧹 Hub purge: {hp} ta noto'g'ri yozuv o'chirildi")
+        lines.append(f"🧹 Hub purge: удалено неверных записей {hp}")
     hres = maintenance.get("hub_restore") or 0
     if hres:
-        lines.append(f"♻️ Hub restore: {hres} ta yozuv tiklandi")
+        lines.append(f"♻️ Hub restore: восстановлено записей {hres}")
     rmr = maintenance.get("ranking_minus_reset") or {}
     if isinstance(rmr, dict) and not rmr.get("skipped") and (
         rmr.get("hub_events") or rmr.get("penalties")
     ):
         lines.append(
-            f"🧹 Minus tozalash: hub {rmr.get('hub_events', 0)}, "
+            f"🧹 Очистка минусов: hub {rmr.get('hub_events', 0)}, "
             f"jarima {rmr.get('penalties', 0)}"
         )
     hr = maintenance.get("hub_repair") or 0
     if hr:
-        lines.append(f"🔧 Hub repair: {hr} ta guruh tuzatildi")
+        lines.append(f"🔧 Hub repair: исправлено групп {hr}")
 
     reports = int(stats.get("reports") or 0)
     if stats.get("volume") and reports < 80:
         lines.extend(
             [
                 "",
-                "⚠️ <b>DB hali kam</b> — backup JSON yuboring yoki /repairhub",
+                "⚠️ <b>БД пока мало</b> — отправьте backup JSON или /repairhub",
             ]
         )
     elif stats.get("volume") and reports >= 80:
         lines.extend(
             [
                 "",
-                "✅ Ma'lumotlar joyida. Deploydan keyin saqlanadi.",
+                "✅ Данные на месте. После деплоя сохранятся.",
             ]
         )
     elif not stats.get("volume"):
         lines.extend(
             [
                 "",
-                "⚠️ Volume yo'q — /data mount qiling!",
+                "⚠️ Нет Volume — смонтируйте /data!",
             ]
         )
 
     lines.append("")
     lines.append(
-        "📐 Kunlik ochko jadvali asosiy hisobot PNG ichida (bitta xabar)."
+        "📐 Таблица дневных очков внутри основного PNG-отчёта (одно сообщение)."
     )
     return "\n".join(lines)
 

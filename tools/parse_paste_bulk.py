@@ -38,6 +38,8 @@ ALIASES = {
     "abdullo mustafoyev": "Mustafoev Abdullo",
     "mustafoyev abdullo": "Mustafoev Abdullo",
     "mustafoev abdullo": "Mustafoev Abdullo",
+    "diyorbek": "Mustafoev Abdullo",
+    "zaynitdinov diyorbek": "Mustafoev Abdullo",
     "ruziboev sindorbek": "Azatova Dilnoza",
     "ruziboev sindor": "Azatova Dilnoza",
     "sindorbek": "Azatova Dilnoza",

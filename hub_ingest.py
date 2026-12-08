@@ -43,6 +43,12 @@ async def handle_ingest(request: web.Request) -> web.Response:
         log.warning("Hub ingest tg_id missing: keys=%s", sorted(list(data.keys()))[:12])
         return web.json_response({"ok": False, "message": "tg_id required"}, status=400)
 
+    from employee_registry import canonical_tg_id
+
+    tg_id = int(canonical_tg_id(tg_id) or tg_id)
+    data = dict(data)
+    data["tg_id"] = tg_id
+
     bot_key = _pick("bot_key", "bot", "key", "source").strip()
     summary = _pick("summary", "text", "message", "result").strip()
     day = _pick("day", "date", "day_iso").strip()

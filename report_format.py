@@ -13,7 +13,7 @@ class CategoryRow:
     today: int
     period: int
     norm: int
-    yesterday: str = "йўқ"
+    yesterday: str = "нет"
 
 
 @dataclass
@@ -77,13 +77,13 @@ def fmt_debt_min(minutes: int) -> dict[str, str]:
     if h:
         text = f"{h}:{r:02d}"
     else:
-        text = f"{m} daq"
+        text = f"{m} мин"
     return {"text": text, "cls": "debt-warn"}
 
 
 def _yesterday_int(text: str) -> int | None:
     t = (text or "").strip().lower()
-    if not t or t in ("йўқ", "yo'q", "—", "-", "–", "нет"):
+    if not t or t in ("нет", "йўқ", "yo'q", "—", "-", "–"):
         return None
     try:
         return int(t)

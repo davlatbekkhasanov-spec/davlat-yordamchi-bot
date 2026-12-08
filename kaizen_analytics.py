@@ -12,14 +12,14 @@ from employee_tg_map import employee_name_variants, tg_ids_for_employee
 
 # 8 Muda — ombor/logistika kontekstida
 MUDA_TYPES = (
-    ("kutish", "Кутиш (дам)", "⏳"),
-    ("ortiqcha", "Ортиқча ҳаракат", "🔄"),
-    ("nosozlik", "Носозлик / шикоят", "⚠️"),
-    ("bo_sh", "Бўш иш кучи", "💤"),
-    ("nomuvozanat", "Номувозанат юк", "⚖️"),
-    ("qisman", "Қисман рол", "🧩"),
-    ("pasayish", "Пасайиш (тренд)", "📉"),
-    ("standart", "Стандартдан чет", "📏"),
+    ("kutish", "Ожидание (пауза)", "⏳"),
+    ("ortiqcha", "Лишние движения", "🔄"),
+    ("nosozlik", "Сбой / жалоба", "⚠️"),
+    ("bo_sh", "Простой рабочей силы", "💤"),
+    ("nomuvozanat", "Дисбаланс нагрузки", "⚖️"),
+    ("qisman", "Частичная роль", "🧩"),
+    ("pasayish", "Снижение (тренд)", "📉"),
+    ("standart", "Отклонение от стандарта", "📏"),
 )
 
 
@@ -135,8 +135,8 @@ def build_kaizen_report(
                     {
                         "type": "kutish",
                         "icon": "⏳",
-                        "title": "Омборга кутиш",
-                        "detail": f"{row['employee']}: дам {_fmt_short(dam)}",
+                        "title": "Ожидание на приёме",
+                        "detail": f"{row['employee']}: пауза {_fmt_short(dam)}",
                         "severity": "high" if dam >= 1800 else "med",
                     }
                 )
@@ -146,8 +146,8 @@ def build_kaizen_report(
                 {
                     "type": "bo_sh",
                     "icon": "💤",
-                    "title": "Юкда иштирок йўқ",
-                    "detail": f"{row['employee']} — бу кун юк жараёнида 0",
+                    "title": "Нет участия в погрузке",
+                    "detail": f"{row['employee']} — сегодня 0 в разгрузке",
                     "severity": "med",
                 }
             )
@@ -156,7 +156,7 @@ def build_kaizen_report(
                 {
                     "type": "bo_sh",
                     "icon": "💤",
-                    "title": "Фаолият йўқ",
+                    "title": "Нет активности",
                     "detail": row["employee"],
                     "severity": "low",
                 }
@@ -166,7 +166,7 @@ def build_kaizen_report(
                 {
                     "type": "qisman",
                     "icon": "🧩",
-                    "title": "Фақат ёрдамчи категория",
+                    "title": "Только категории помощника",
                     "detail": row["employee"],
                     "severity": "med",
                 }
@@ -176,7 +176,7 @@ def build_kaizen_report(
                 {
                     "type": "qisman",
                     "icon": "🧩",
-                    "title": "Ёрдамчи киритилмаган",
+                    "title": "Категории помощника не введены",
                     "detail": row["employee"],
                     "severity": "low",
                 }
@@ -187,8 +187,8 @@ def build_kaizen_report(
             {
                 "type": "nosozlik",
                 "icon": "⚠️",
-                "title": "Ишхона шикоятлари",
-                "detail": f"Жами {ishxona_neg} очко",
+                "title": "Жалобы офиса",
+                "detail": f"Итого {ishxona_neg} очков",
                 "severity": "high",
             }
         )
@@ -200,8 +200,8 @@ def build_kaizen_report(
                 {
                     "type": "nomuvozanat",
                     "icon": "⚖️",
-                    "title": "Юк концентрация",
-                    "detail": f"{active[0]['employee']} — жамининг {int(top_share * 100)}%",
+                    "title": "Концентрация нагрузки",
+                    "detail": f"{active[0]['employee']} — {int(top_share * 100)}% от итога",
                     "severity": "med",
                 }
             )
@@ -211,8 +211,8 @@ def build_kaizen_report(
             {
                 "type": "pasayish",
                 "icon": "📉",
-                "title": "7 кун ўртачадан паст",
-                "detail": f"{team_total} vs ўрта {avg_7} ({delta_avg:+d})",
+                "title": "Ниже среднего за 7 дней",
+                "detail": f"{team_total} vs среднее {avg_7} ({delta_avg:+d})",
                 "severity": "high",
             }
         )
@@ -255,25 +255,25 @@ def build_kaizen_report(
             {
                 "employee": row["employee"],
                 "roles_active": diversity,
-                "label": "Кўп ролли" if diversity >= 4 else ("Икки рол" if diversity == 2 else ("Битта рол" if diversity == 1 else "—")),
+                "label": "Много ролей" if diversity >= 4 else ("Две роли" if diversity == 2 else ("Одна роль" if diversity == 1 else "—")),
             }
         )
 
     # --- PDCA ---
     check_note = "стабил"
     if delta_y > 10:
-        check_note = "ўсиш (кечагидан)"
+        check_note = "рост (к вчера)"
     elif delta_y < -10:
-        check_note = "пасайиш (кечагидан)"
+        check_note = "снижение (к вчера)"
     if delta_avg > 10:
-        check_note = "ўртачадан юқори"
+        check_note = "выше среднего"
     elif delta_avg < -10:
-        check_note = "ўртачадан паст"
+        check_note = "ниже среднего"
 
     pdca = {
-        "plan": f"Период мақсад: барча ролларда фаолият · {len(employees)} ходим",
-        "do": f"Бугун: +{team_total} очко · {len(active)} фаол",
-        "check": f"{check_note} · кеча {yesterday_total or '—'} · 7к ўрта {avg_7 or '—'}",
+        "plan": f"Цель периода: активность во всех ролях · {len(employees)} сотр.",
+        "do": f"Сегодня: +{team_total} очков · активных {len(active)}",
+        "check": f"{check_note} · вчера {yesterday_total or '—'} · ср. 7д {avg_7 or '—'}",
         "act": _pick_team_action(muda, role_cov, yuk_active, total_dam_sec),
     }
 
@@ -310,13 +310,13 @@ def _pick_team_action(muda: list, role_cov: dict, yuk_n: int, dam_sec: int) -> s
     if highs:
         return highs[0]["detail"][:80]
     if dam_sec >= 1200:
-        return "Омборга дамни камайтириш — навбат / зоналар режаси"
+        return "Сократить паузы на приёме — очередь / план зон"
     if yuk_n >= 2 and role_cov.get("yuk", {}).get("active_employees", 0) < yuk_n:
-        return "Юк жараёни: барча иштирокчилар таймерга қўшилсин"
+        return "Погрузка: все участники должны быть на таймере"
     skl = role_cov.get("sklad", {}).get("active_employees", 0)
     if skl == 0:
-        return "Склад назорат бу кун ишланмади — жадвалга қўшинг"
-    return "Жараён яхши — эртангги standart ni saqlang"
+        return "Контроль склада сегодня не работал — добавьте в график"
+    return "Процесс хороший — сохраните завтрашний стандарт"
 
 
 def _build_actions(
@@ -337,7 +337,7 @@ def _build_actions(
             add("A", f"{m['icon']} {m['title']}: {m['detail']}")
 
     if dam_sec >= 600:
-        add("A", f"⏳ Жами дам {_fmt_short(dam_sec)} — омборга navbat optimallashtirish")
+        add("A", f"⏳ Всего паузы {_fmt_short(dam_sec)} — оптимизировать очередь на приёме")
 
     if yuk_n >= 2:
         idle = [
@@ -345,11 +345,11 @@ def _build_actions(
             if _employee_day_total(r) > 0 and int(r["roles"].get("yuk", {}).get("points") or 0) == 0
         ]
         if idle:
-            add("B", f"🛒 Юкда қатнашмаган: {', '.join(idle[:3])}")
+            add("B", f"🛒 Не участвовали в погрузке: {', '.join(idle[:3])}")
 
     low_cov = [k for k, v in role_cov.items() if k != "yordamchi" and v.get("coverage_pct", 0) < 20 and v.get("points", 0) == 0]
     for k in low_cov[:2]:
-        add("B", f"📋 {k} роли бу кун де-факто бўш — жадвал")
+        add("B", f"📋 {k} роль сегодня фактически пуста — график")
 
     for r in matrix:
         if r.get("rank", 99) >= max(3, len([x for x in matrix if _employee_day_total(x) > 0])):
@@ -358,7 +358,7 @@ def _build_actions(
                 break
 
     if not actions:
-        add("OK", "✅ Кун нормали — маълумотларни эртага солиштиринг")
+        add("OK", "✅ День в норме — сравните данные завтра")
 
     return actions[:8]
 
@@ -386,7 +386,7 @@ def build_kaizen_employee_hints(
         total = _employee_day_total(row)
 
         if total == 0:
-            notes.append("Бу кун фаолият йўқ — gemba: сабабни аниқлаш")
+            notes.append("Сегодня нет активности — gemba: выяснить причину")
             hints.append({"employee": emp, "notes": notes, "priority": "low"})
             continue
 
@@ -407,40 +407,40 @@ def build_kaizen_employee_hints(
                         prev_total += sc
             diff = total - prev_total
             if diff >= 15:
-                notes.append(f"📈 Кечагидан +{diff} очко — yaxshi trend")
+                notes.append(f"📈 К вчерашнему +{diff} очков — хороший тренд")
             elif diff <= -15:
-                notes.append(f"📉 Кечагидан {diff} очко — sabab tahlil")
+                notes.append(f"📉 К вчерашнему {diff} очков — разберите причину")
 
         if row["bot_total"] == 0 and row["cat_total"] > 0:
-            notes.append("Фақат ёрдамчи — омбор/юк ролларига қўшилинг")
+            notes.append("Только помощник — подключайтесь к ролям склада/погрузки")
 
         if row["cat_total"] == 0 and row["bot_total"] > 0:
-            notes.append("Ёрдамчи категория киритилмаган — standart to'ldirish")
+            notes.append("Категории помощника не введены — заполните по стандарту")
 
         omb = row["roles"].get("omborga", {})
         if omb.get("active"):
             dam = _parse_dam_sec(omb.get("summary", ""))
             if dam >= 300:
-                notes.append(f"⏳ Омборга дам {_fmt_short(dam)} — kutishni qisqartiring")
+                notes.append(f"⏳ Пауза на приёме {_fmt_short(dam)} — сократите ожидание")
 
         yuk = row["roles"].get("yuk", {})
         if int(yuk.get("points") or 0) > 0:
-            notes.append(f"🛒 Юк: +{yuk['points']} очко — jarayon qatnashgan")
+            notes.append(f"🛒 Разгрузка: +{yuk['points']} очков — участвовали в процессе")
         elif any(int(r["roles"].get("yuk", {}).get("points") or 0) > 0 for r in active):
-            notes.append("🛒 Jamoa yukda ishladi — siz qatnashmadingiz")
+            notes.append("🛒 Команда работала на разгрузке — вы не участвовали")
 
         ish = row["roles"].get("ishxona", {})
         if int(ish.get("points") or 0) < 0:
-            notes.append("⚠️ Ishxona shikoyati — darhol bartaraf rejasi")
+            notes.append("⚠️ Жалоба офиса — сразу план устранения")
 
         sk = row["roles"].get("sklad", {})
         if sk.get("active") and "xato" in (sk.get("summary") or "").lower():
             m = re.search(r"xato\s*(\d+)", (sk.get("summary") or "").lower())
             if m and int(m.group(1)) > 0:
-                notes.append(f"📋 Sklad xato {m.group(1)} — qayta tekshiruv")
+                notes.append(f"📋 Ошибка склада {m.group(1)} — повторная проверка")
 
         if active and row.get("rank", 99) == 1:
-            notes.append("🏆 Kun lideri — standartni hujjatlashtiring (yokoten)")
+            notes.append("🏆 Лидер дня — зафиксируйте стандарт (yokoten)")
 
         if active and row.get("rank", 99) >= max(3, len(active)) and total > 0:
             notes.append(f"Рейтинг #{row.get('rank')}/{len(active)} — 1:1 coaching")

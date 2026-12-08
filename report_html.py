@@ -13,19 +13,20 @@ from daily_report_card import DailyReportCardData, HUB_CATEGORY_BOT_KEYS
 from points_breakdown import build_daily_breakdown_lines
 from report_format import fmt_debt_min, fmt_points
 from time_display import fmt_duration, parse_duration_text
+from employee_registry import is_female_employee
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "report"
 
 BOT_TITLES = {
-    "omborga": "ОМБОРГА КИРИТИШ",
-    "ombor": "ОМБОР ХИЗМАТ",
-    "yuk": "ЮК ЖАРАЁНИ",
-    "sklad": "СКЛАД НАЗОРАТ",
+    "omborga": "ПРИЁМ НА СКЛАД",
+    "ombor": "СКЛАД — СЕРВИС",
+    "yuk": "РАЗГРУЗКА",
+    "sklad": "СКЛАД-КОНТРОЛЬ",
     "mesta": "МЕСТА ХР",
     "inventarizatsiya": "ПЕРЕСЧЕТ ТОВАРОВ",
-    "navbatchi": "НАВБАТЧИЛИК",
-    "ishxona": "ИШХОНА НАЗОРАТ",
-    "faceid": "FACE ID DAVOMAT",
+    "navbatchi": "ДЕЖУРСТВО",
+    "ishxona": "ОФИС-КОНТРОЛЬ",
+    "faceid": "FACE ID",
 }
 
 BOT_ICONS = {
@@ -40,15 +41,15 @@ BOT_ICONS = {
 EMPTY_BOT = "—"
 
 METRIC_LABELS = {
-    "holat": "Ҳолат",
+    "holat": "Статус",
     "reys": "Рейс",
-    "ish vaqti": "Иш вақти",
-    "jami vaqt": "Жами вақт",
-    "dam": "Дам",
-    "son": "Сония",
-    "ma'lumot": "Маълумот",
-    "shikoyat": "Шикоят",
-    "info": "Маълумот",
+    "ish vaqti": "Рабочее время",
+    "jami vaqt": "Всего времени",
+    "dam": "Перерыв",
+    "son": "Сек",
+    "ma'lumot": "Данные",
+    "shikoyat": "Жалоба",
+    "info": "Данные",
 }
 
 
@@ -106,9 +107,9 @@ def _format_omborga_body(summary: str) -> tuple[str, bool]:
     if yuk:
         bits.append(f"Юк: {yuk.group(1)} м")
     if ish:
-        bits.append(f"Иш: {_fmt_work_duration(_parse_omborga_time(ish.group(1)))}")
+        bits.append(f"Работа: {_fmt_work_duration(_parse_omborga_time(ish.group(1)))}")
     if dam:
-        bits.append(f"Дам: {_fmt_work_duration(_parse_omborga_time(dam.group(1)))}")
+        bits.append(f"Пауза: {_fmt_work_duration(_parse_omborga_time(dam.group(1)))}")
     if bits:
         return " · ".join(bits), False
     return summary.strip(), False
@@ -127,26 +128,30 @@ def _format_hub_time_body(summary: str, *, count_label: str | None = None) -> tu
         if cnt:
             bits.append(f"{cnt.group(1)} {count_label}")
     if sec > 0:
-        bits.append(f"Иш: {fmt_duration(sec)}")
+        bits.append(f"Работа: {fmt_duration(sec)}")
     if bits:
         return " · ".join(bits), False
     return summary.strip(), False
 
 
-def _format_faceid_body(summary: str, metrics: list[tuple[str, str]]) -> tuple[str, bool]:
+def _format_faceid_body(
+    summary: str, metrics: list[tuple[str, str]], *, employee: str = ""
+) -> tuple[str, bool]:
     if not summary or not summary.strip():
         return EMPTY_BOT, True
     sl = summary.lower()
     keldi = re.search(r"keldi\s*[=:]?\s*([\d:]+)", sl)
     ketdi = re.search(r"ketdi\s*[=:]?\s*([\d:]+)", sl)
     ish_daq = re.search(r"ish_daq\s*[=:]?\s*(\d+)", sl)
+    arrived = "Пришла" if is_female_employee(name=employee) else "Пришёл"
+    left = "Ушла" if is_female_employee(name=employee) else "Ушёл"
     bits: list[str] = []
     if keldi:
-        bits.append(f"Келди: {keldi.group(1)}")
+        bits.append(f"{arrived}: {keldi.group(1)}")
     if ketdi and ketdi.group(1) not in ("—", "-"):
-        bits.append(f"Кетди: {ketdi.group(1)}")
+        bits.append(f"{left}: {ketdi.group(1)}")
     if ish_daq:
-        bits.append(f"Иш: {ish_daq.group(1)} daq")
+        bits.append(f"Работа: {ish_daq.group(1)} мин")
     if bits:
         return " · ".join(bits), False
     if metrics:
@@ -157,10 +162,14 @@ def _format_faceid_body(summary: str, metrics: list[tuple[str, str]]) -> tuple[s
 
 
 def _format_bot_body(
-    summary: str, metrics: list[tuple[str, str]], *, bot_key: str = ""
+    summary: str,
+    metrics: list[tuple[str, str]],
+    *,
+    bot_key: str = "",
+    employee: str = "",
 ) -> tuple[str, bool]:
     if bot_key == "faceid":
-        body, empty = _format_faceid_body(summary, metrics)
+        body, empty = _format_faceid_body(summary, metrics, employee=employee)
         if not empty:
             return body, False
     if bot_key == "yuk":
@@ -168,7 +177,7 @@ def _format_bot_body(
         if not empty:
             return body, False
     if bot_key == "ombor":
-        body, empty = _format_hub_time_body(summary, count_label="та")
+        body, empty = _format_hub_time_body(summary, count_label="шт.")
         if not empty:
             return body, False
     if summary and summary.strip() and "event yo'q" not in summary.lower():
@@ -203,7 +212,9 @@ def build_report_html(data: DailyReportCardData, avatar: bytes | None = None) ->
         if bot.key == "omborga":
             body, empty = _format_omborga_body(bot.summary)
         else:
-            body, empty = _format_bot_body(bot.summary, bot.metrics, bot_key=bot.key)
+            body, empty = _format_bot_body(
+                bot.summary, bot.metrics, bot_key=bot.key, employee=data.employee
+            )
         hub_only = bot.key in HUB_CATEGORY_BOT_KEYS
         card_score = 0 if hub_only else bot.score
         score_text = ""

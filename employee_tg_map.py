@@ -117,6 +117,8 @@ def tg_ids_for_employee(
     linked: dict[str, int] | None = None,
 ) -> set[int]:
     """Bir xodim uchun barcha mumkin tg_id (alias + PIN link + ro'yxat)."""
+    from employee_registry import tg_id_lookup_variants
+
     out: set[int] = set()
     owner = resolve_owner_tg_id(name)
     if owner:
@@ -127,4 +129,7 @@ def tg_ids_for_employee(
         tid = resolve_tg_id(n, linked=linked)
         if tid:
             out.add(int(tid))
-    return out
+    expanded: set[int] = set()
+    for tid in out:
+        expanded.update(tg_id_lookup_variants(tid))
+    return expanded or out

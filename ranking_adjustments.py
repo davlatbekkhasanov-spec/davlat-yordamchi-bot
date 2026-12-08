@@ -6,9 +6,9 @@ from datetime import datetime
 
 from employee_tg_map import employee_name_variants
 
-BTN_BONUS = "➕ Бонус очко"
-BTN_PENALTY = "➖ Жарима очко"
-BTN_ADJ_CONFIRM = "✅ Тасдиқлаш"
+BTN_BONUS = "➕ Бонусные баллы"
+BTN_PENALTY = "➖ Штрафные баллы"
+BTN_ADJ_CONFIRM = "✅ Подтвердить"
 
 
 def init_schema(conn) -> None:

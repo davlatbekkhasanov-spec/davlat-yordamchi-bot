@@ -562,7 +562,7 @@ def build_alerts(
                 )
 
         if (row.get("total") or 0) == 0:
-            alerts.append({"severity": "low", "employee": emp, "text": "Bugun faoliyat yo'q"})
+            alerts.append({"severity": "low", "employee": emp, "text": "Сегодня нет активности"})
 
     flags = build_integrity_panel(conn, day)["flags"]
     if flags:

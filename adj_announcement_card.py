@@ -30,28 +30,28 @@ def _env() -> Environment:
 
 _UZ_MONTHS = (
     "",
-    "январ",
-    "феврал",
-    "март",
-    "апрел",
-    "май",
-    "июн",
-    "июл",
-    "август",
-    "сентябр",
-    "октябр",
-    "ноябр",
-    "декабр",
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
 )
 
 _UZ_WEEKDAYS = (
-    "душанба",
-    "сешанба",
-    "чорашанба",
-    "пайшанба",
-    "жума",
-    "шанба",
-    "якшанба",
+    "понедельник",
+    "вторник",
+    "среда",
+    "четверг",
+    "пятница",
+    "суббота",
+    "воскресенье",
 )
 
 
@@ -87,10 +87,10 @@ def build_adj_card_html(
     avatar_mime = _image_mime(avatar) if avatar else ""
     day_main, day_weekday = format_day_display(day_iso)
     if is_bonus:
-        extra_line = f"Қўшимча бонус: {sign}{points} очко (рейтинг)"
+        extra_line = f"Доп. бонус: {sign}{points} очков (рейтинг)"
         extra_class = "extra-bonus"
     else:
-        extra_line = f"Жарима: {sign}{points} очко (рейтинг)"
+        extra_line = f"Штраф: {sign}{points} очков (рейтинг)"
         extra_class = "extra-penalty"
 
     ctx = {
@@ -98,22 +98,22 @@ def build_adj_card_html(
         "kind_class": "bonus" if is_bonus else "penalty",
         "is_bonus": is_bonus,
         "logo_b64": _logo_b64(),
-        "ribbon_title": "ТАНТАНАВИЙ БОНУС" if is_bonus else "ЖАРИМА ОЧКО",
-        "ribbon_sub": "Рейтинг жадвалида кўтарилди" if is_bonus else "Рейтингдан айирилди",
+        "ribbon_title": "ТОРЖЕСТВЕННЫЙ БОНУС" if is_bonus else "ШТРАФНЫЕ ОЧКИ",
+        "ribbon_sub": "Поднялся в рейтинге" if is_bonus else "Снят с рейтинга",
         "employee": employee,
         "initials": _initials(employee),
         "avatar_b64": avatar_b64,
         "avatar_mime": avatar_mime,
         "score_display": f"{sign}{points}",
-        "score_label": "БОНУС ОЧКО" if is_bonus else "ЖАРИМА",
+        "score_label": "БОНУСНЫЕ ОЧКИ" if is_bonus else "ШТРАФ",
         "day_main": day_main,
         "day_weekday": day_weekday,
         "extra_line": extra_line,
         "extra_class": extra_class,
         "footer_quote": (
-            "Жамоа фахрланади! Чемпионлик йўли — очиқ!"
+            "Команда гордится! Путь чемпиона открыт!"
             if is_bonus
-            else "Диққат: қайта такрорланмасин — жамоа сиздан яхшироқни кутмоқда."
+            else "Внимание: не повторять — команда ждёт от вас лучшего."
         ),
         "stars_line": "★ ★ ★ ★ ★" if is_bonus else "⚠ ⚠ ⚠",
     }

@@ -10,10 +10,10 @@ from cross_bot_hub import fetch_merged_latest_by_bot
 from employee_tg_map import employee_name_variants, tg_ids_for_employee
 from ranking_adjustments import period_adjustment_net
 
-# Vaqtincha tatil (2026-08-21) — qaytarish: bo'sh qoldiring yoki o'chiring
+# Vaqtincha reytingdan yashirish — qaytarish: ro'yxatdan olib tashlang
 RANKING_PAUSED_EMPLOYEES: frozenset[str] = frozenset({
-    "Rajabboev Pulat",
-    "Mustafoev Abdullo",
+    "Anvarov Daurbek",
+    "Shernazarov Tolib",
 })
 
 
@@ -137,13 +137,13 @@ def format_ranking_lines(
     leaders: list[LeaderRow],
     active: int,
 ) -> list[str]:
-    lines = [f"Период (2-sana): {period}", f"Holat: {ref_date.isoformat()}", ""]
-    lines.append("🏆 REYTING:")
+    lines = [f"Период (со 2-го числа): {period}", f"Состояние: {ref_date.isoformat()}", ""]
+    lines.append("🏆 РЕЙТИНГ:")
     for row in leaders:
         medal = _MEDALS.get(row.rank, f"{row.rank}.")
         wt = f" · ⏱ {row.work_time}" if row.work_time and row.work_time != "00:00" else ""
-        lines.append(f"{medal} {row.name} — {row.score} ochko ({row.pct}%){wt}")
+        lines.append(f"{medal} {row.name} — {row.score} очков ({row.pct}%){wt}")
     lines.append("")
-    lines.append(f"Jami faol: {active} / {len(leaders)}")
-    lines.append("Ochko = period kategoriya + yordamchi botlar (yig'ilgan)")
+    lines.append(f"Всего активных: {active} / {len(leaders)}")
+    lines.append("Очки = категории периода + боты-помощники (накоплено)")
     return lines

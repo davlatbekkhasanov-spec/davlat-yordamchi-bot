@@ -8,14 +8,15 @@ from aiogram.types import BufferedInputFile, KeyboardButton, ReplyKeyboardMarkup
 
 from employee_tg_map import resolve_owner_tg_id
 
-BTN_ADMIN_EMP_REPORT = "👥 Xodim hisoboti"
-BTN_ALL_EMPLOYEES = "✅ Ҳамма ходим"
+BTN_ADMIN_EMP_REPORT = "👥 Отчёт сотрудника"
+BTN_ALL_EMPLOYEES = "✅ Все сотрудники"
+ALL_EMPLOYEES_TEXTS = frozenset({BTN_ALL_EMPLOYEES, "✅ Ҳамма ходим"})
 
 
 def admin_emp_report_kb(employees: list[str]) -> ReplyKeyboardMarkup:
     rows = [[KeyboardButton(text=e)] for e in employees]
     rows.append([KeyboardButton(text=BTN_ALL_EMPLOYEES)])
-    rows.append([KeyboardButton(text="❌ Бекор қилиш")])
+    rows.append([KeyboardButton(text="❌ Отмена")])
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
@@ -35,7 +36,7 @@ async def send_one_employee_report(
     if not built:
         await message.answer(
             f"⚠️ <b>{html.escape(emp)}</b> — {day_iso}\n"
-            "Bugun hali hisobot ma'lumoti yo'q.",
+            "Сегодня данных отчёта ещё нет.",
             parse_mode="HTML",
         )
         return False
@@ -47,7 +48,7 @@ async def send_one_employee_report(
         BufferedInputFile(png, filename="report.png"),
         caption=(
             f"👥 <b>{html.escape(emp)}</b> · {day_iso}\n"
-            f"🏆 Jami: <b>+{card.grand_total}</b> ochko\n"
+            f"🏆 Итого: <b>+{card.grand_total}</b> баллов\n"
             f"📋 {html.escape(cats)}"
         ),
         parse_mode="HTML",

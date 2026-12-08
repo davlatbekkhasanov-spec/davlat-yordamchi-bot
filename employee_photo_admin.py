@@ -9,7 +9,8 @@ from aiogram.types import KeyboardButton, Message, ReplyKeyboardMarkup
 
 from employee_tg_map import resolve_owner_tg_id
 
-BTN_PHOTO_CANCEL = "❌ Бекор қилиш"
+BTN_PHOTO_CANCEL = "❌ Отмена"
+PHOTO_CANCEL_TEXTS = frozenset({BTN_PHOTO_CANCEL, "❌ Бекор қилиш"})
 
 admin_photo_state: dict[int, dict] = {}
 
@@ -31,7 +32,7 @@ async def start_photo_upload(message: Message, employees: list[str]) -> None:
     uid = message.from_user.id if message.from_user else 0
     admin_photo_state[uid] = {"step": "employee"}
     await message.answer(
-        "📷 Qaysi xodim uchun rasm yuklaysiz?\nIsmini tanlang:",
+        "📷 Для какого сотрудника загрузить фото?\nВыберите имя:",
         reply_markup=photo_employees_kb(employees),
     )
 
@@ -49,13 +50,13 @@ async def handle_photo_employee_pick(
         return False
 
     text = (message.text or "").strip()
-    if text == BTN_PHOTO_CANCEL:
+    if text in PHOTO_CANCEL_TEXTS:
         admin_photo_state.pop(uid, None)
-        await message.answer("Bekor qilindi.", reply_markup=admin_status_kb())
+        await message.answer("Отменено.", reply_markup=admin_status_kb())
         return True
 
     if text not in employees:
-        await message.answer("Ro'yxatdan xodimni tanlang.")
+        await message.answer("Выберите сотрудника из списка.")
         return True
 
     tg_id = resolve_owner_tg_id(text)
@@ -63,14 +64,14 @@ async def handle_photo_employee_pick(
 
     if tg_id:
         await message.answer(
-            f"👤 {text}\n📷 Endi rasm yuboring (caption shart emas).",
+            f"👤 {text}\n📷 Теперь отправьте фото (подпись не обязательна).",
             reply_markup=photo_upload_kb(),
         )
     else:
         await message.answer(
             f"👤 {text}\n"
-            "⚠️ Telegram ID topilmadi — rasm ism bo'yicha saqlanadi.\n"
-            "📷 Endi rasm yuboring.",
+            "⚠️ Telegram ID не найден — фото сохранится по имени.\n"
+            "📷 Теперь отправьте фото.",
             reply_markup=photo_upload_kb(),
         )
     return True
@@ -93,7 +94,7 @@ async def handle_photo_upload(
     photo = message.photo[-1]
     file = await bot.get_file(photo.file_id)
     if not file.file_path:
-        await message.answer("Fayl topilmadi, qayta yuboring.")
+        await message.answer("Файл не найден, отправьте снова.")
         return True
 
     buf = BytesIO()
@@ -101,9 +102,9 @@ async def handle_photo_upload(
     await save_photo(employee=name, tg_id=tg_id, data=buf.getvalue())
     admin_photo_state.pop(uid, None)
 
-    extra = f"\n🆔 {tg_id}" if tg_id else "\n(Saqlash: ism bo'yicha)"
+    extra = f"\n🆔 {tg_id}" if tg_id else "\n(Сохранение: по имени)"
     await message.answer(
-        f"✅ Rasm saqlandi!\n👤 {name}{extra}",
+        f"✅ Фото сохранено!\n👤 {name}{extra}",
         reply_markup=admin_status_kb(),
     )
     return True
@@ -113,8 +114,8 @@ async def handle_photo_cancel(message: Message, admin_status_kb) -> bool:
     uid = message.from_user.id if message.from_user else 0
     if uid not in admin_photo_state:
         return False
-    if (message.text or "").strip() != BTN_PHOTO_CANCEL:
+    if (message.text or "").strip() not in PHOTO_CANCEL_TEXTS:
         return False
     admin_photo_state.pop(uid, None)
-    await message.answer("Bekor qilindi.", reply_markup=admin_status_kb())
+    await message.answer("Отменено.", reply_markup=admin_status_kb())
     return True

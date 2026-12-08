@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Jonli holat — СКЛАД</title>
+  <title>Живое состояние — СКЛАД</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>{{ css | safe }}</style>
 </head>
@@ -12,8 +12,8 @@
     <header class="header">
       <img src="data:image/svg+xml;base64,{{ logo_b64 }}" alt="Kanstik">
       <div class="header-text">
-        <h1>Jonli holat</h1>
-        <div class="sub">СКЛАД · hozir kim nima qilyapti</div>
+        <h1>Живое состояние</h1>
+        <div class="sub">СКЛАД · кто чем занят сейчас</div>
       </div>
       <div class="pulse-dot" id="liveDot"></div>
     </header>
@@ -21,24 +21,24 @@
     <div class="stats-bar">
       <div class="stat-chip">
         <div class="num" id="totalActive">—</div>
-        <div class="lbl">Faol ishchilar</div>
+        <div class="lbl">Активные</div>
       </div>
       <div class="stat-chip">
         <div class="num" id="sectionCount" style="font-size:1.4rem">—</div>
-        <div class="lbl">Faol yo'nalish</div>
+        <div class="lbl">Направления</div>
       </div>
     </div>
 
     <div id="emptyState" class="empty hidden">
       <div class="empty-icon">😴</div>
-      <h2>Hozircha hech kim ishlamayapti</h2>
-      <p>Sessiya boshlanganda bu yerda ko'rinadi</p>
+      <h2>Сейчас никто не работает</h2>
+      <p>Когда начнётся смена, она появится здесь</p>
     </div>
 
     <div id="sectionsRoot"></div>
 
     <footer class="footer">
-      Yangilanish: <span id="lastUpdate">—</span> · avto 20s
+      Обновление: <span id="lastUpdate">—</span> · авто 20 с
     </footer>
   </div>
 
@@ -46,15 +46,15 @@
     const TOKEN = {{ token | tojson }};
     const REFRESH_MS = 20000;
     const SECTION_META = {
-      mesta: { icon: "M", label: "Mesta" },
-      prihod: { icon: "P", label: "Prihod" },
-      invent: { icon: "I", label: "Inventarizatsiya" },
-      yuk: { icon: "Y", label: "Юк ташиш" },
-      omborga: { icon: "R", label: "Reyslar" },
-      sklad: { icon: "S", label: "Sklad nazorat" },
-      ombor: { icon: "O", label: "Ombor xizmat" },
-      ishxona: { icon: "X", label: "Ishxona" },
-      navbatchi: { icon: "N", label: "Navbatchi" },
+      mesta: { icon: "M", label: "Места хр" },
+      prihod: { icon: "P", label: "Приход" },
+      invent: { icon: "I", label: "Инвентаризация" },
+      yuk: { icon: "Y", label: "Разгрузка" },
+      omborga: { icon: "R", label: "Рейсы" },
+      sklad: { icon: "S", label: "Контроль склада" },
+      ombor: { icon: "O", label: "Сервис склада" },
+      ishxona: { icon: "X", label: "Офис" },
+      navbatchi: { icon: "N", label: "Дежурство" },
     };
 
     let sessions = [];
@@ -92,7 +92,7 @@
       const meta = session.metadata || {};
       const status = (session.status || "active").toLowerCase();
       const statusCls = status === "paused" ? "paused" : "active";
-      const statusLabel = status === "paused" ? "Pauza" : "Faol";
+      const statusLabel = status === "paused" ? "Пауза" : "Активен";
       const tags = metaTags(meta, type);
       const tagsHtml = tags.map(t => `<span class="tag">${t}</span>`).join("")
         + `<span class="tag ${statusCls}">${statusLabel}</span>`;

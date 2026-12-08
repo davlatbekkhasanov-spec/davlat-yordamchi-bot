@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="uz-Cyrl">
+<html lang="ru">
 <head>
   <meta charset="utf-8"/>
-  <title>Очко тафсилоти</title>
+  <title>Детализация очков</title>
   <style>{{ css }}</style>
 </head>
 <body>
@@ -14,8 +14,8 @@
         <img class="company-logo" src="data:image/svg+xml;base64,{{ logo_b64 }}" alt="Kanstik Samarqand"/>
       </div>
       <div class="hero-center">
-        <h1 class="hero-title hero-title-ranking">Очко тафсилоти</h1>
-        <p class="hero-subtitle-bd">Ҳар бир очко қай манбадан ҳисоблангани</p>
+        <h1 class="hero-title hero-title-ranking">Детализация очков</h1>
+        <p class="hero-subtitle-bd">Откуда взялось каждое очко</p>
       </div>
       <div class="hero-trophy hero-trophy-wow" aria-hidden="true">
         <span class="hero-trophy-icon">📊</span>
@@ -27,42 +27,42 @@
         <span class="meta-ico">🗓</span>
         <div class="meta-body">
           <span class="meta-label">Период</span>
-          <span class="meta-value">{{ period }} (2-санадан)</span>
+          <span class="meta-value">{{ period }} (со 2-го)</span>
         </div>
       </div>
       <div class="meta-item">
         <span class="meta-ico">📅</span>
         <div class="meta-body">
-          <span class="meta-label">Ҳолат санаси</span>
+          <span class="meta-label">Дата среза</span>
           <span class="meta-value">{{ ref_date }}</span>
         </div>
       </div>
       <div class="meta-item">
         <span class="meta-ico">👥</span>
         <div class="meta-body">
-          <span class="meta-label">Жамоа</span>
-          <span class="meta-value">{{ team_size }} нафар</span>
+          <span class="meta-label">Команда</span>
+          <span class="meta-value">{{ team_size }} чел.</span>
         </div>
       </div>
     </div>
 
-    <div class="bd-hint">— белгиси = 0 очко · Жами = барча устунлар йиғиндиси</div>
+    <div class="bd-hint">— значит 0 очков · Итого = сумма всех колонок</div>
 
     <div class="section-block ranking-block-wow">
-      <div class="section-bar section-bar-wow">ЖАМОА · ОЧКО МАНБАЛАРИ</div>
+      <div class="section-bar section-bar-wow">КОМАНДА · ИСТОЧНИКИ ОЧКОВ</div>
       <div class="table-wrap">
         <table class="data-table breakdown-table">
           <thead>
             <tr class="bd-head-main">
               <th>№</th>
-              <th class="col-name-h">Ходим</th>
-              <th><span class="th-main">Ёрдамчи</span><span class="th-sub">категория</span></th>
-              <th><span class="th-main">Омборга</span><span class="th-sub">рейс+иш</span></th>
-              <th><span class="th-main">Омбор</span><span class="th-sub">хизмат</span></th>
-              <th><span class="th-main">Юк</span><span class="th-sub">жараён</span></th>
-              <th><span class="th-main">Склад</span><span class="th-sub">саналди</span></th>
-              <th><span class="th-main">Ишхона</span><span class="th-sub">шикоят</span></th>
-              <th class="col-sum-h"><span class="th-main">Жами</span><span class="th-sub">очко</span></th>
+              <th class="col-name-h">Сотрудник</th>
+              <th><span class="th-main">Помощник</span><span class="th-sub">категории</span></th>
+              <th><span class="th-main">Приём</span><span class="th-sub">рейс+работа</span></th>
+              <th><span class="th-main">Сервис</span><span class="th-sub">склад</span></th>
+              <th><span class="th-main">Разгрузка</span><span class="th-sub">процесс</span></th>
+              <th><span class="th-main">Контроль</span><span class="th-sub">посчитано</span></th>
+              <th><span class="th-main">Офис</span><span class="th-sub">жалобы</span></th>
+              <th class="col-sum-h"><span class="th-main">Итого</span><span class="th-sub">очки</span></th>
             </tr>
           </thead>
           <tbody>
@@ -85,24 +85,24 @@
     </div>
 
     <div class="breakdown-rules">
-      <div class="breakdown-rules-title">Ҳисоблаш қоидалари</div>
+      <div class="breakdown-rules-title">Правила расчёта</div>
       <div class="breakdown-rules-list">
-        <div class="bd-rule"><span class="bd-rule-key">Ёрдамчи</span> — ҳар бир киритилган бирлик = <b>1 очко</b></div>
-        <div class="bd-rule"><span class="bd-rule-key">Омборга</span> — рейс × 2 + иш вақти ÷ 2 <span class="bd-rule-note">(иш вақти очкоси ярим ставка)</span></div>
-        <div class="bd-rule"><span class="bd-rule-key">Омбор</span> — иш вақти × 1 <span class="bd-rule-note">(тўлиқ ставка)</span></div>
-        <div class="bd-rule"><span class="bd-rule-key">Юк</span> — иш вақти ÷ 2 <span class="bd-rule-note">(ярим ставка)</span></div>
-        <div class="bd-rule"><span class="bd-rule-key">Склад</span> — саналган жой × 2</div>
-        <div class="bd-rule"><span class="bd-rule-key">Ишхона</span> — очиқ шикоят <b>−40</b> очко</div>
+        <div class="bd-rule"><span class="bd-rule-key">Помощник</span> — каждая введённая единица = <b>1 очко</b></div>
+        <div class="bd-rule"><span class="bd-rule-key">Приём</span> — рейс × 2 + время работы ÷ 2 <span class="bd-rule-note">(очки за время — полставки)</span></div>
+        <div class="bd-rule"><span class="bd-rule-key">Сервис</span> — время работы × 1 <span class="bd-rule-note">(полная ставка)</span></div>
+        <div class="bd-rule"><span class="bd-rule-key">Разгрузка</span> — время работы ÷ 2 <span class="bd-rule-note">(полставки)</span></div>
+        <div class="bd-rule"><span class="bd-rule-key">Контроль</span> — посчитанные места × 2</div>
+        <div class="bd-rule"><span class="bd-rule-key">Офис</span> — открытая жалоба <b>−40</b> очков</div>
       </div>
       <div class="bd-examples">
-        <div class="bd-examples-title">Мисол (60 дақиқа иш вақти):</div>
-        <div>Омбор хизмат → <b>+60</b> очко &nbsp;|&nbsp; Юк → <b>+30</b> очко &nbsp;|&nbsp; Омборга (3 рейс) → 3×2 + 30 = <b>+36</b></div>
-        <div class="bd-examples-note">÷ 2 = вақт очкоси ярим қийматда (ботлар тенг бўлсин, фақат соат узун бўлса кўп очко йиғилмасин)</div>
+        <div class="bd-examples-title">Пример (60 минут работы):</div>
+        <div>Сервис склада → <b>+60</b> очков &nbsp;|&nbsp; Разгрузка → <b>+30</b> очков &nbsp;|&nbsp; Приём (3 рейса) → 3×2 + 30 = <b>+36</b></div>
+        <div class="bd-examples-note">÷ 2 = очки за время вполовину (чтобы длинные часы не раздували счёт)</div>
       </div>
     </div>
 
     <div class="footer footer-ranking">
-      <span class="footer-brand">Период очко тизими · Kanstik Samarqand</span>
+      <span class="footer-brand">Система очков за период · Kanstik Samarqand</span>
       <span class="footer-date">{{ period }} · {{ ref_date_fmt }}</span>
     </div>
   </div>

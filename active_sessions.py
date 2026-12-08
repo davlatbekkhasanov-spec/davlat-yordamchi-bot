@@ -20,6 +20,7 @@ ACTIVITY_LABELS = {
     "mesta": "Mesta",
     "prihod": "Prihod",
     "invent": "Inventarizatsiya",
+    "proverka": "Проверка сборки",
     "yuk": "Юк ташиш",
     "omborga": "Reyslar",
     "sklad": "Sklad nazorat",
@@ -29,7 +30,19 @@ ACTIVITY_LABELS = {
     "martekovka": "Markirovka",
 }
 
-SECTION_ORDER = ("mesta", "prihod", "invent", "martekovka", "yuk", "omborga", "sklad", "ombor", "ishxona", "navbatchi")
+SECTION_ORDER = (
+    "mesta",
+    "prihod",
+    "invent",
+    "proverka",
+    "martekovka",
+    "yuk",
+    "omborga",
+    "sklad",
+    "ombor",
+    "ishxona",
+    "navbatchi",
+)
 
 _STALE_HOURS = 10
 
@@ -94,6 +107,8 @@ def _resolve_activity_type(bot_key: str, summary: str = "", activity_type: str =
     if raw:
         if raw in ("inventarizatsiya", "inv"):
             return "invent"
+        if raw in ("proverka_sborki", "sborka", "проверка"):
+            return "proverka"
         if raw in ("reys", "reyslar"):
             return "omborga"
         return raw[:32]
@@ -102,6 +117,8 @@ def _resolve_activity_type(bot_key: str, summary: str = "", activity_type: str =
     if key == "inventarizatsiya":
         if sl.startswith("приход:") or sl.startswith("prihod:"):
             return "prihod"
+        if sl.startswith("проверка сборки:") or sl.startswith("proverka:"):
+            return "proverka"
         return "invent"
     if key == "omborga":
         return "omborga"

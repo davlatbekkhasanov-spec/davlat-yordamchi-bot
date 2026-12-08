@@ -21,16 +21,17 @@ MAX_SUMMARY_LEN = 420
 MAX_APPENDIX_CHARS = 1050
 
 BOT_LABELS = {
-    "omborga": "Omborga kiritish",
-    "ombor": "Ombor xizmat",
-    "yuk": "Yuk jarayoni",
-    "sklad": "Sklad nazorat",
-    "ishxona": "Ishxona nazorat",
-    "mesta": "Mesta",
-    "inventarizatsiya": "Inventarizatsiya",
-    "navbatchi": "Navbatchi nazorat",
-    "faceid": "Face ID davomat",
-    "martekovka": "Markirovka",
+    "omborga": "Приём на склад",
+    "ombor": "Склад — сервис",
+    "yuk": "Разгрузка",
+    "sklad": "Склад-контроль",
+    "ishxona": "Офис-контроль",
+    "mesta": "Места хр",
+    "inventarizatsiya": "Пересчет товаров",
+    "proverka": "Проверка сборки",
+    "navbatchi": "Дежурство",
+    "faceid": "Face ID",
+    "martekovka": "Маркировка",
 }
 
 _BOT_KEY_ALIASES = {
@@ -239,19 +240,30 @@ def _is_prihod_hub_summary(summary: str) -> bool:
     return sl.startswith("приход:") or sl.startswith("prihod:")
 
 
-def _split_inventarizatsiya_summaries(summaries: list[str]) -> tuple[list[str], list[str]]:
-    """inventarizatsiya bot_key yozuvlarini Prihod va Inventarizatsiya ga ajratish."""
+def _is_proverka_hub_summary(summary: str) -> bool:
+    """Hisobchi bot Проверка сборки sessiyasi."""
+    sl = (summary or "").strip().lower()
+    return sl.startswith("проверка сборки:") or sl.startswith("proverka:")
+
+
+def _split_inventarizatsiya_summaries(
+    summaries: list[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """inventarizatsiya bot_key yozuvlarini Prihod / Inventarizatsiya / Проверка ga ajratish."""
     prihod: list[str] = []
     invent: list[str] = []
+    proverka: list[str] = []
     for s in summaries:
         text = (s or "").strip()
         if not text:
             continue
         if _is_prihod_hub_summary(text):
             prihod.append(text)
+        elif _is_proverka_hub_summary(text):
+            proverka.append(text)
         else:
             invent.append(text)
-    return prihod, invent
+    return prihod, invent, proverka
 
 
 def _parse_mesta_hub_summary(summary: str) -> tuple[int, int, int, int, int]:
@@ -362,6 +374,7 @@ def _merge_inventarizatsiya_daily(summaries: list[str]) -> str:
         for s in summaries
         if s
         and not _is_prihod_hub_summary(s)
+        and not _is_proverka_hub_summary(s)
         and re.search(r"poz\s*\d+", (s or "").lower())
     ]
     if not clean:
@@ -383,6 +396,39 @@ def _merge_inventarizatsiya_daily(summaries: list[str]) -> str:
 
     merged = (
         f"Inventarizatsiya: poz {total_poz}, ish {fmt_duration(total_ish)}, dam {fmt_duration(total_dam)}, "
+        f"tejash {fmt_duration(total_tej)}, bekor {fmt_duration(total_bek)}, kaizen {total_bonus}"
+    )
+    return merged[:MAX_SUMMARY_LEN]
+
+
+def _merge_proverka_daily(summaries: list[str]) -> str:
+    """Bir kunda bir nechta Проверка сборки sessiyasi (Hisobchi bot, 1 poz = 2 daq)."""
+    from time_display import fmt_duration
+
+    clean = [
+        s
+        for s in summaries
+        if s and _is_proverka_hub_summary(s) and re.search(r"poz\s*\d+", (s or "").lower())
+    ]
+    if not clean:
+        return ""
+    if len(clean) == 1:
+        return clean[0][:MAX_SUMMARY_LEN]
+
+    from daily_report_card import PROVERKA_NORM_MIN, hub_teje_bonus
+
+    total_poz = total_ish = total_dam = total_tej = total_bek = 0
+    for s in clean:
+        p, i, d, t, b = _parse_mesta_hub_summary(s)
+        total_poz += p
+        total_ish += i
+        total_dam += d
+        total_tej += t
+        total_bek += b
+    total_bonus = hub_teje_bonus(total_poz, total_ish, total_dam, PROVERKA_NORM_MIN)
+
+    merged = (
+        f"Проверка сборки: poz {total_poz}, ish {fmt_duration(total_ish)}, dam {fmt_duration(total_dam)}, "
         f"tejash {fmt_duration(total_tej)}, bekor {fmt_duration(total_bek)}, kaizen {total_bonus}"
     )
     return merged[:MAX_SUMMARY_LEN]
@@ -413,12 +459,14 @@ def _merge_hub_summary(bot_key: str, old: str, new: str) -> str:
     if key == "mesta":
         return _merge_mesta_daily([old, new])
     if key == "inventarizatsiya":
-        prihod_s, inv_s = _split_inventarizatsiya_summaries([s for s in (old, new) if s])
+        prihod_s, inv_s, prov_s = _split_inventarizatsiya_summaries([s for s in (old, new) if s])
         parts: list[str] = []
         if inv_s:
             parts.append(_merge_inventarizatsiya_daily(inv_s))
         if prihod_s:
             parts.append(_merge_prihod_daily(prihod_s))
+        if prov_s:
+            parts.append(_merge_proverka_daily(prov_s))
         return parts[0] if len(parts) == 1 else (parts[0] if parts else "")
     if key == "navbatchi":
         return _merge_navbatchi_daily([old, new])
@@ -650,6 +698,9 @@ async def record_event(
     bot_key: str,
     summary: str,
 ) -> None:
+    from employee_registry import canonical_tg_id
+
+    tg_id = int(canonical_tg_id(int(tg_id)) or int(tg_id))
     text = " ".join(str(summary or "").split())
     if not text:
         return
@@ -709,7 +760,7 @@ async def record_event(
             )
         _conn.commit()
 
-    if key in ("mesta", "inventarizatsiya", "prihod", "martekovka"):
+    if key in ("mesta", "inventarizatsiya", "prihod", "proverka", "martekovka"):
         try:
             from hub_reports_sync import sync_hub_categories_for_tg
 
@@ -718,6 +769,33 @@ async def record_event(
                 log.info("Hub→reports %s %s key=%s: %s", day_s, tg_id, key, pts)
         except Exception:
             log.exception("Hub→reports sync xato tg=%s day=%s key=%s", tg_id, day_s, key)
+
+
+async def migrate_legacy_hub_tg_ids() -> int:
+    """cross_bot_events / active_sessions: eski tg_id → joriy."""
+    from employee_registry import LEGACY_TG_ID_MAP
+
+    moved = 0
+    async with _lock:
+        cur = _conn.cursor()
+        for old, new in LEGACY_TG_ID_MAP.items():
+            cur.execute(
+                "UPDATE cross_bot_events SET tg_id = ? WHERE tg_id = ?",
+                (int(new), int(old)),
+            )
+            moved += cur.rowcount
+            try:
+                cur.execute(
+                    "UPDATE active_sessions SET tg_id = ? WHERE tg_id = ?",
+                    (int(new), int(old)),
+                )
+                moved += cur.rowcount
+            except sqlite3.OperationalError:
+                pass
+        _conn.commit()
+    if moved:
+        log.info("Hub legacy tg_id migratsiya: %s qator", moved)
+    return moved
 
 
 async def ensure_hub_seed() -> int:
@@ -785,7 +863,7 @@ def _replay_merged_by_bot(rows: list) -> dict[str, str]:
         elif k == "martekovka":
             merged = _merge_martekovka_daily(summaries)
         elif k == "inventarizatsiya":
-            prihod_s, inv_s = _split_inventarizatsiya_summaries(summaries)
+            prihod_s, inv_s, prov_s = _split_inventarizatsiya_summaries(summaries)
             if inv_s:
                 merged_inv = _merge_inventarizatsiya_daily(inv_s)
                 if merged_inv:
@@ -794,6 +872,10 @@ def _replay_merged_by_bot(rows: list) -> dict[str, str]:
                 merged_pri = _merge_prihod_daily(prihod_s)
                 if merged_pri:
                     out["prihod"] = merged_pri
+            if prov_s:
+                merged_prov = _merge_proverka_daily(prov_s)
+                if merged_prov:
+                    out["proverka"] = merged_prov
             continue
         elif k == "navbatchi":
             merged = _merge_navbatchi_daily(summaries)
@@ -865,7 +947,7 @@ async def build_appendix_lines_async(tg_id: int | set[int], day_iso: str) -> lis
         label = BOT_LABELS.get(key, key)
         chunk = f"• {label}: {events[key]}"
         if used + len(chunk) + 1 > MAX_APPENDIX_CHARS:
-            lines.append("• … (qisqartirildi)")
+            lines.append("• … (сокращено)")
             break
         lines.append(chunk)
         used += len(chunk) + 1

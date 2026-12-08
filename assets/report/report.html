@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="uz-Cyrl">
+<html lang="ru">
 <head>
   <meta charset="utf-8"/>
-  <title>Омборхона ходимининг кунлик натижаси</title>
+  <title>Дневной результат сотрудника склада</title>
   <style>{{ css }}</style>
 </head>
 <body>
@@ -12,7 +12,7 @@
         <div class="hero-brand">
           <img class="company-logo" src="data:image/svg+xml;base64,{{ logo_b64 }}" alt="Kanstik Samarqand"/>
         </div>
-        <h1 class="hero-title">Омборхона ходимининг кунлик натижаси</h1>
+        <h1 class="hero-title">Дневной результат сотрудника склада</h1>
         <div class="photo-wrap photo-hero">
           {% if avatar_b64 %}
           <img src="data:{{ avatar_mime }};base64,{{ avatar_b64 }}" alt=""/>
@@ -26,21 +26,21 @@
         <div class="meta-item">
           <span class="meta-ico">📅</span>
           <div class="meta-body">
-            <span class="meta-label">Сана</span>
+            <span class="meta-label">Дата</span>
             <span class="meta-value">{{ day_iso }}</span>
           </div>
         </div>
         <div class="meta-item">
           <span class="meta-ico">👤</span>
           <div class="meta-body">
-            <span class="meta-label">Ходим</span>
+            <span class="meta-label">Сотрудник</span>
             <span class="meta-value">{{ employee }}</span>
           </div>
         </div>
         <div class="meta-item">
           <span class="meta-ico">🗓</span>
           <div class="meta-body">
-            <span class="meta-label">Период (2-сана)</span>
+            <span class="meta-label">Период (со 2-го)</span>
             <span class="meta-value">{{ period }}</span>
           </div>
         </div>
@@ -48,19 +48,19 @@
 
       <div class="kpi-row">
         <div class="kpi-card kpi-total">
-          <div class="kpi-label">Жами очко</div>
+          <div class="kpi-label">Всего очков</div>
           <div class="kpi-value {{ grand_total.cls }}">{{ grand_total.text }}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Йордамчи бот</div>
+          <div class="kpi-label">Бот-помощник</div>
           <div class="kpi-value {{ cat_total.cls }}">{{ cat_total.text }}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Бошқа ботлар</div>
+          <div class="kpi-label">Другие боты</div>
           <div class="kpi-value {{ bot_total.cls }}">{{ bot_total.text }}</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-label">Иш вақти</div>
+          <div class="kpi-label">Время работы</div>
           <div class="kpi-value kpi-blue">{{ total_work }}</div>
         </div>
       </div>
@@ -69,17 +69,17 @@
     <div class="main-grid">
       <div class="left-col">
         <div class="section-block">
-          <div class="section-bar">АСОСИЙ ФАОЛИЯТЛАР</div>
+          <div class="section-bar">ОСНОВНЫЕ АКТИВНОСТИ</div>
           <div class="table-wrap">
             <table class="data-table">
             <thead>
               <tr>
                 <th>№</th>
-                <th>ФАОЛИЯТ</th>
-                <th>+ОЧКО</th>
-                <th>БУГУН</th>
+                <th>АКТИВНОСТЬ</th>
+                <th>+ОЧКИ</th>
+                <th>СЕГОДНЯ</th>
                 <th>ПЕРИОД</th>
-                <th>КЕЧА</th>
+                <th>ВЧЕРА</th>
               </tr>
             </thead>
             <tbody>
@@ -102,11 +102,11 @@
 
         <div class="highlights">
           <div class="highlight-box">
-            <div class="hl-label">⭐ ЭНГ КУЧЛИ ЙЎНАЛИШ</div>
+            <div class="hl-label">⭐ СИЛЬНЕЙШЕЕ НАПРАВЛЕНИЕ</div>
             <div class="hl-value">{{ best_cat }} (+{{ best_add }})</div>
           </div>
           <div class="highlight-box">
-            <div class="hl-label">🔥 УМУМИЙ БАҲО</div>
+            <div class="hl-label">🔥 ОБЩАЯ ОЦЕНКА</div>
             <div class="hl-value">{{ overall_text }}</div>
           </div>
         </div>
@@ -126,8 +126,8 @@
         <div class="bot-card time-summary">
           <div class="bot-ico">⏱</div>
           <div class="bot-body">
-            <div class="bot-title">ИШ ВАҚТИ (БУГУН)</div>
-            <div class="bot-text">Жами: {{ total_work }}{% if work_ish_time and work_ish_time != "00:00" %} · Omborga иш: {{ work_ish_time }} · дам: {{ work_dam_time }}{% endif %}</div>
+            <div class="bot-title">ВРЕМЯ РАБОТЫ (СЕГОДНЯ)</div>
+            <div class="bot-text">Итого: {{ total_work }}{% if work_ish_time and work_ish_time != "00:00" %} · Приём работа: {{ work_ish_time }} · пауза: {{ work_dam_time }}{% endif %}</div>
           </div>
         </div>
         </div>
@@ -136,14 +136,14 @@
 
       <div class="right-col">
         <div class="section-block section-block-fill">
-          <div class="section-bar">МАНБА ВА ҲИСОБЛАШ</div>
+          <div class="section-bar">ИСТОЧНИК И РАСЧЁТ</div>
           <div class="table-wrap">
             <table class="data-table breakdown-daily-table">
               <thead>
                 <tr>
-                  <th class="col-src-h">Манба</th>
-                  <th class="col-formula-h">Қандай ҳисобланди</th>
-                  <th class="col-pts-h">Очко</th>
+                  <th class="col-src-h">Источник</th>
+                  <th class="col-formula-h">Как посчитано</th>
+                  <th class="col-pts-h">Очки</th>
                 </tr>
               </thead>
               <tbody>
@@ -156,13 +156,13 @@
                 {% endfor %}
                 {% if breakdown_lines %}
                 <tr class="bd-total-row">
-                  <td class="col-src"><b>ЖАМИ</b></td>
-                  <td class="col-formula">ёрдамчи {{ cat_total.text }} + ботлар {{ bot_total.text }}</td>
+                  <td class="col-src"><b>ИТОГО</b></td>
+                  <td class="col-formula">помощник {{ cat_total.text }} + боты {{ bot_total.text }}</td>
                   <td class="col-pts {{ grand_total.cls }}"><b>{{ grand_total.text }}</b></td>
                 </tr>
                 {% else %}
                 <tr>
-                  <td class="col-src" colspan="3">Бугун очко йўқ</td>
+                  <td class="col-src" colspan="3">Сегодня очков нет</td>
                 </tr>
                 {% endif %}
               </tbody>
@@ -173,7 +173,7 @@
     </div>
 
     <footer class="footer">
-      <span class="footer-brand">🏭 Кунлик ҳисобот тизими</span>
+      <span class="footer-brand">🏭 Система дневного отчёта</span>
       <span class="footer-date">{{ employee }} · {{ footer_date }}</span>
     </footer>
   </div>

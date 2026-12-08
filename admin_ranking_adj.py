@@ -23,7 +23,7 @@ def _adj_confirm_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text=BTN_ADJ_CONFIRM)],
-            [KeyboardButton(text="❌ Бекор қилиш")],
+            [KeyboardButton(text="❌ Отмена")],
         ],
         resize_keyboard=True,
     )
@@ -61,14 +61,14 @@ def format_short_caption(
     """PNG kartochka ostidagi qisqa ping."""
     who = _employee_mention(employee, tg_id)
     if kind == "bonus":
-        return f"🏆 {who}\n<b>+{points}</b> бонус · рейтингга қўшилди"
-    return f"⛔ {who}\n<b>−{points}</b> жарима · рейтингдан айирилди"
+        return f"🏆 {who}\n<b>+{points}</b> бонус · добавлено в рейтинг"
+    return f"⛔ {who}\n<b>−{points}</b> штраф · снято с рейтинга"
 
 
 def format_admin_saved_note(*, kind: str, points: int) -> str:
     if kind == "bonus":
-        return f"✅ Базага сақланди · рейтингга <b>+{points}</b>"
-    return f"✅ Базага сақланди · рейтингдан <b>−{points}</b>"
+        return f"✅ Сохранено в базу · в рейтинг <b>+{points}</b>"
+    return f"✅ Сохранено в базу · из рейтинга <b>−{points}</b>"
 
 
 async def _send_adj_card(
@@ -108,7 +108,7 @@ async def handle_bonus_start(
     uid = message.from_user.id
     user_state[uid] = _start_adj(uid, "bonus")
     await message.answer(
-        "➕ <b>Бонус очко</b>\n\nХодимни танланг (рейтингга қўшилади):",
+        "➕ <b>Бонусные очки</b>\n\nВыберите сотрудника (добавятся в рейтинг):",
         parse_mode="HTML",
         reply_markup=employees_kb(with_all=False),
     )
@@ -127,7 +127,7 @@ async def handle_penalty_start(
     uid = message.from_user.id
     user_state[uid] = _start_adj(uid, "penalty")
     await message.answer(
-        "➖ <b>Жарима очко</b>\n\nХодимни танланг (рейтингдан айрилади):",
+        "➖ <b>Штрафные очки</b>\n\nВыберите сотрудника (снимутся с рейтинга):",
         parse_mode="HTML",
         reply_markup=employees_kb(with_all=False),
     )
@@ -154,10 +154,10 @@ async def handle_employee_pick(
     kind = st["kind"]
     await message.answer(
         f"👤 {html.escape(text)}\n\n"
-        f"{_kind_label(kind)} учун <b>очко сонини</b> киритинг (масалан 25):",
+        f"Введите <b>число очков</b> для «{_kind_label(kind)}» (например 25):",
         parse_mode="HTML",
         reply_markup=ReplyKeyboardMarkup(
-            keyboard=[[KeyboardButton(text="❌ Бекор қилиш")]],
+            keyboard=[[KeyboardButton(text="❌ Отмена")]],
             resize_keyboard=True,
         ),
     )
@@ -178,7 +178,7 @@ async def handle_points(
         return False
     raw = (message.text or "").strip()
     if not raw.isdigit() or int(raw) <= 0:
-        await message.answer("❌ Фақат мусбат сон (1, 2, 3 …).")
+        await message.answer("❌ Только положительное число (1, 2, 3 …).")
         return True
     st["points"] = int(raw)
     st["step"] = "confirm"
@@ -189,8 +189,8 @@ async def handle_points(
     preview = (
         f"👤 {html.escape(emp or '')}\n"
         f"📌 {_kind_label(kind)}: <b>{sign}{pts}</b> (рейтинг)\n\n"
-        "Тасдиқласангиз — <b>guruhga</b> PNG-kartochka chiqadi "
-        "(xodimga ham lichkada yuboriladi)."
+        "После подтверждения в <b>группу</b> уйдёт PNG-карточка "
+        "(сотруднику тоже отправится в личку)."
     )
     await message.answer(
         preview,
@@ -226,7 +226,7 @@ async def handle_confirm(
     pts = st.get("points")
     kind = st.get("kind")
     if not emp or not pts or kind not in ("bonus", "penalty"):
-        await message.answer("❌ Маълумот тўлиқ эмас. Қайта бошланг.")
+        await message.answer("❌ Данные неполные. Начните заново.")
         user_state.pop(uid, None)
         return True
 
@@ -265,7 +265,7 @@ async def handle_confirm(
 
     if not card_png or len(card_png) < 500:
         await message.answer(
-            "❌ Kartochka yaratilmadi. Qayta urinib ko‘ring yoki admin bilan bog‘laning.",
+            "❌ Карточка не создана. Повторите попытку или свяжитесь с администратором.",
             reply_markup=admin_status_kb(),
         )
         user_state.pop(uid, None)
@@ -291,24 +291,24 @@ async def handle_confirm(
     tail_parts: list[str] = []
     if adj_to_group and group_id:
         if group_ok:
-            tail_parts.append(f"<i>Guruhga yuborildi</i> (<code>{group_id}</code>).")
+            tail_parts.append(f"<i>Отправлено в группу</i> (<code>{group_id}</code>).")
         else:
             tail_parts.append(
-                "⚠️ <i>Guruhga yuborilmadi — bot admini va guruhda yozish huquqini tekshiring.</i>"
+                "⚠️ <i>Не отправилось в группу — проверьте права бота-админа и письма в группе.</i>"
             )
     if emp_tg and int(emp_tg) != int(uid):
         if emp_notified:
-            tail_parts.append("<i>Xodimga ham kartochka yuborildi.</i>")
+            tail_parts.append("<i>Карточка также отправлена сотруднику.</i>")
         else:
             tail_parts.append(
-                "⚠️ <i>Xodimga lichkaga yuborilmadi — botda /start bosishi kerak.</i>"
+                "⚠️ <i>В личку сотруднику не ушло — нужно нажать /start у бота.</i>"
             )
     elif emp_tg:
-        tail_parts.append("<i>(Xodim sizning profilingiz.)</i>")
+        tail_parts.append("<i>(Сотрудник — это ваш профиль.)</i>")
     elif not (adj_to_group and group_id and group_ok):
-        tail_parts.append("<i>Telegram ID topilmadi.</i>")
+        tail_parts.append("<i>Telegram ID не найден.</i>")
     if not avatar:
-        tail_parts.append("<i>📷 Xodim rasmi — kartochkada chiroyliroq chiqadi.</i>")
+        tail_parts.append("<i>📷 Фото сотрудника сделает карточку нагляднее.</i>")
 
     tail = "\n\n" + "\n".join(tail_parts) if tail_parts else ""
     await message.answer(
@@ -334,5 +334,5 @@ async def handle_cancel(
     if "admin_rank_adj" not in user_state.get(uid, {}):
         return False
     user_state.pop(uid, None)
-    await message.answer("Бекор қилинди.", reply_markup=admin_status_kb())
+    await message.answer("Отменено.", reply_markup=admin_status_kb())
     return True
