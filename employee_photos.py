@@ -6,10 +6,14 @@ from datetime import datetime
 from pathlib import Path
 
 from employee_registry import (
-    CANONICAL_SHOXIJAXON,
-    SHOXIJAXON_TG_ID,
+    CANONICAL_DIYORBEK,
+    DIYORBEK_LEGACY_TG_ID,
+    SHORT_NAME_ALIASES,
+    SINDOR_LEGACY_TG_ID,
     TG_EMPLOYEE,
+    _alias_key,
     canonical_employee_name,
+    resolve_employee_tg_id,
 )
 from employee_tg_map import resolve_owner_tg_id
 
@@ -22,8 +26,18 @@ LEGACY_PHOTO_NAMES = (
     "Ergashev Ozodbek",
     "Tuvalov Farrux",
     "Тувалов Фаррух",
+    "Ruziboev Sindor",
+    "Ruziboev sindorbek",
+    "Zaynitdinov Diyorbek",
+    "Ganiev Behzod",
 )
-LEGACY_PHOTO_TG_IDS = (924612402, 7844168817, 7703650930)
+LEGACY_PHOTO_TG_IDS = (
+    924612402,
+    7844168817,
+    6706402440,
+    SINDOR_LEGACY_TG_ID,
+    DIYORBEK_LEGACY_TG_ID,
+)
 
 BUNDLED_PHOTOS_DIR = Path(__file__).resolve().parent / "assets" / "employee_photos"
 
@@ -162,12 +176,27 @@ def migrate_legacy_employee_photos(conn) -> int:
     return n
 
 
+def _bundled_photo_sort_key(path: Path) -> tuple[int, str]:
+    """Canonical filenames and owner tg_id stems seed last (alias collisions)."""
+    stem = path.stem.strip()
+    tier = 0
+    if stem.isdigit() and int(stem) in TG_EMPLOYEE:
+        tier = 2
+    elif canonical_employee_name(stem) == stem:
+        tier = 2
+    return tier, path.name.casefold()
+
+
 def seed_bundled_employee_photos(conn) -> int:
     """Repo assets/employee_photos → DB (deployda yangilanadi)."""
     if not BUNDLED_PHOTOS_DIR.is_dir():
         return 0
     n = 0
-    for path in sorted(BUNDLED_PHOTOS_DIR.iterdir()):
+    paths = sorted(
+        (p for p in BUNDLED_PHOTOS_DIR.iterdir() if p.is_file()),
+        key=_bundled_photo_sort_key,
+    )
+    for path in paths:
         if path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
             continue
         stem = path.stem.strip()
@@ -179,8 +208,12 @@ def seed_bundled_employee_photos(conn) -> int:
         if stem.isdigit():
             tg_id = int(stem)
             employee = TG_EMPLOYEE.get(tg_id) or employee
-        elif stem == CANONICAL_SHOXIJAXON:
-            tg_id = SHOXIJAXON_TG_ID
+        else:
+            alias = SHORT_NAME_ALIASES.get(_alias_key(stem))
+            employee = alias or canonical_employee_name(stem)
+            if employee == CANONICAL_DIYORBEK:
+                continue
+            tg_id = resolve_employee_tg_id(employee)
         owner = resolve_owner_tg_id(employee) or tg_id
         canon = canonical_employee_name(employee)
         _upsert_photo_sync(conn, employee=canon, tg_id=owner, data=data)
