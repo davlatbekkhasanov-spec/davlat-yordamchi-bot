@@ -66,6 +66,11 @@ def repair_yunus_shuxrat_attribution(db_path: str, *, apply: bool = True) -> dic
                    WHERE tg_id=? AND day<?""",
                 (YUNUS_TG_ID, CANONICAL_YUNUS, SHUXRAT_TG_ID, SHUXRAT_FIRST_DAY),
             ).rowcount
+            moved["reports_shuxrat_name_before"] = cur.execute(
+                """UPDATE reports SET tg_id=?, employee=?
+                   WHERE employee=? AND day<?""",
+                (YUNUS_TG_ID, CANONICAL_YUNUS, CANONICAL_SHUXRAT, SHUXRAT_FIRST_DAY),
+            ).rowcount
             conn.execute(
                 "INSERT OR REPLACE INTO employee_links(tg_id, employee) VALUES (?, ?)",
                 (YUNUS_TG_ID, CANONICAL_YUNUS),
