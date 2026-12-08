@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from typing import Any, Awaitable, Callable
@@ -14,6 +15,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from dmboard_parse import (
+    document_line_count,
+    format_document_lines,
     login_retry_seconds,
     parse_board,
     parse_executors,
@@ -27,44 +30,66 @@ from dmboard_parse import (
     sum_completed_schet_lines,
 )
 from employee_registry import (
+    CANONICAL_ASADBEK,
     CANONICAL_ABDULLO,
     CANONICAL_BEHZOD,
     CANONICAL_DAURBEK,
+    CANONICAL_DAVRBEK,
     CANONICAL_DILNOZA,
     CANONICAL_DIYORBEK,
     CANONICAL_PULAT,
     CANONICAL_SHOXIJAXON,
+    CANONICAL_SHUXRAT,
+    DAURBEK_TG_ID,
+    DIYORBEK_TG_ID,
     is_female_employee,
     resolve_employee_tg_id,
     tsd_credit_employee,
 )
 from metrics_import import period_key_for_day
+from report_format import parse_faceid_summary
 
 SCHET_TSD_CAT = "Счет ТСД"
 SCHET_TEMPLATE = "Счет+Расход. (МХ)2"
 TSD_ASSEMBLERS = (
     "Ravshanov Oxunjon",
     "Ravshanov Ziyodullo",
-    CANONICAL_PULAT,
+    CANONICAL_ASADBEK,
 )
 TSD_PICKERS = (
     *TSD_ASSEMBLERS,
     CANONICAL_SHOXIJAXON,
-    CANONICAL_ABDULLO,
+    CANONICAL_DAVRBEK,
     "Toxirov Muslimbek",
-    "Sagdullaev Yunus",
+    CANONICAL_SHUXRAT,
     CANONICAL_DILNOZA,
     CANONICAL_BEHZOD,
 )
+GIVEN_NAME_CYR = {
+    "Ravshanov Oxunjon": "Охунжон",
+    "Ravshanov Ziyodullo": "Зиёдулло",
+    CANONICAL_ASADBEK: "Асадбек",
+    CANONICAL_PULAT: "Асадбек",
+    CANONICAL_SHOXIJAXON: "Шохжахон",
+    CANONICAL_DAVRBEK: "Дарвбек",
+    CANONICAL_ABDULLO: "Дарвбек",
+    "Toxirov Muslimbek": "Муслимбек",
+    CANONICAL_SHUXRAT: "Шухрат",
+    "Sagdullaev Yunus": "Шухрат",
+    CANONICAL_DILNOZA: "Дилноза",
+    CANONICAL_BEHZOD: "Вакансия",
+    CANONICAL_DAURBEK: "Асадбек",
+    CANONICAL_DIYORBEK: "Дарвбек",
+}
 FREE_LIST_LABELS = {
-    "Ravshanov Oxunjon": "Сборщик — Ravshanov Oxunjon",
-    "Ravshanov Ziyodullo": "Сборщик — Ravshanov Ziyodullo",
-    CANONICAL_PULAT: "Сборщик — Rajabboev Pulat",
-    CANONICAL_SHOXIJAXON: "Кладовщик мест хранения — Ibodullaev Shoxijaxon",
-    CANONICAL_ABDULLO: "Кладовщик мест хранения — Mustafoev Abdullo",
-    "Toxirov Muslimbek": "Контролёр — Toxirov Muslimbek",
-    "Sagdullaev Yunus": "Оператор — Sagdullaev Yunus",
-    CANONICAL_DILNOZA: "Оператор — Azatova Dilnoza",
+    "Ravshanov Oxunjon": "Сборщик — Охунжон",
+    "Ravshanov Ziyodullo": "Сборщик — Зиёдулло",
+    CANONICAL_ASADBEK: "Сборщик — Асадбек",
+    CANONICAL_SHOXIJAXON: "Кладовщик — Шохжахон",
+    CANONICAL_DAVRBEK: "Кладовщик — Дарвбек",
+    "Toxirov Muslimbek": "Контролёр — Муслимбек",
+    CANONICAL_SHUXRAT: "Оператор — Шухрат",
+    CANONICAL_DILNOZA: "Оператор — Дилноза",
     CANONICAL_BEHZOD: "Вакансия",
 }
 TASHKENT = ZoneInfo("Asia/Tashkent")
@@ -267,6 +292,14 @@ def _display_worker(raw: str) -> str:
     return tsd_credit_employee(raw) or raw or "—"
 
 
+def _given_name(raw: str) -> str:
+    canon = _display_worker(raw)
+    if canon in GIVEN_NAME_CYR:
+        return GIVEN_NAME_CYR[canon]
+    parts = [p for p in canon.replace("_", " ").split() if p]
+    return parts[-1] if parts else canon
+
+
 def in_progress_picker_names(cards: list[dict[str, Any]]) -> set[str]:
     busy: set[str] = set()
     for card in cards:
@@ -285,13 +318,65 @@ def in_progress_picker_names(cards: list[dict[str, Any]]) -> set[str]:
     return busy
 
 
+def faceid_on_shift(summary: str) -> bool:
+    face = parse_faceid_summary(summary)
+    if not face.keldi or face.keldi in ("—", "-"):
+        return False
+    if face.ketdi and face.ketdi not in ("—", "-"):
+        return False
+    return True
+
+
+def _faceid_tg_ids(name: str) -> set[int]:
+    ids: set[int] = set()
+    tid = resolve_employee_tg_id(name)
+    if tid:
+        ids.add(int(tid))
+    if name == CANONICAL_PULAT:
+        ids.add(int(DAURBEK_TG_ID))
+    if name == CANONICAL_ABDULLO:
+        ids.add(int(DIYORBEK_TG_ID))
+    return ids
+
+
+async def faceid_present_names() -> set[str]:
+    from cross_bot_hub import fetch_latest_by_bot
+
+    day_iso = datetime.now(TASHKENT).date().isoformat()
+    present = {CANONICAL_BEHZOD}
+    for name in TSD_PICKERS:
+        if name == CANONICAL_BEHZOD:
+            continue
+        tgs = _faceid_tg_ids(name)
+        if not tgs:
+            continue
+        on_shift = False
+        for tid in tgs:
+            try:
+                events = await fetch_latest_by_bot(tid, day_iso)
+            except Exception:
+                log.exception("Face ID lookup failed for %s tg=%s", name, tid)
+                continue
+            if faceid_on_shift(events.get("faceid") or ""):
+                on_shift = True
+                break
+        if on_shift:
+            present.add(name)
+    return present
+
+
 def free_picker_names(
-    cards: list[dict[str, Any]], extra_busy: str = ""
+    cards: list[dict[str, Any]],
+    extra_busy: str = "",
+    present: set[str] | None = None,
 ) -> list[str]:
     busy = in_progress_picker_names(cards)
     if extra_busy:
         busy.add(_display_worker(extra_busy))
-    return [name for name in TSD_PICKERS if name not in busy]
+    names = [name for name in TSD_PICKERS if name not in busy]
+    if present is not None:
+        names = [name for name in names if name in present]
+    return names
 
 
 def format_free_staff_block(names: list[str]) -> str:
@@ -310,6 +395,7 @@ def format_taken_message(
     free_names: list[str] | None = None,
 ) -> str:
     name = _display_worker(worker)
+    shown = _given_name(name)
     female = is_female_employee(name=name)
     verb = "взяла заказ" if female else "взял заказ"
     wait = spec_wait(spec) or "—"
@@ -317,14 +403,10 @@ def format_taken_message(
     if party and _display_worker(party) == name:
         party = spec.get("Контрагент") or "—"
     tmpl = card.get("template") or spec.get("Шаблон") or ""
-    lines = card.get("lines") or (
-        f"{spec.get('Строк отбора') or spec.get('Строк всего') or '—'} стр."
-        if spec.get("Строк отбора") or spec.get("Строк всего")
-        else ""
-    )
+    lines = format_document_lines(card, spec)
     number = card.get("number") or "—"
     bits = [
-        f"📥 <b>{_esc(name)} {verb}</b>",
+        f"📥 <b>{_esc(shown)} {verb}</b>",
         f"📄 <code>{_esc(number)}</code>",
     ]
     if tmpl:
@@ -340,16 +422,17 @@ def format_taken_message(
 
 def format_done_message(card: dict[str, Any], spec: dict[str, str], worker: str) -> str:
     name = _display_worker(worker)
+    shown = _given_name(name)
     female = is_female_employee(name=name)
     verb = "закончила сборку" if female else "закончил сборку"
     assembly = spec_assembly(spec) or "—"
     comment = spec_comment(spec) or "—"
     party = card.get("counterparty") or spec.get("Контрагент") or "—"
     tmpl = card.get("template") or spec.get("Шаблон") or ""
-    lines = card.get("lines") or ""
+    lines = format_document_lines(card, spec)
     number = card.get("number") or "—"
     bits = [
-        f"🏁 <b>{_esc(name)} {verb}</b>",
+        f"🏁 <b>{_esc(shown)} {verb}</b>",
         f"📄 <code>{_esc(number)}</code>",
     ]
     if tmpl:
@@ -430,6 +513,13 @@ async def process_snapshot(
         log.info("DMBoard seed: %s tasks remembered, no backlog flood", len(cards))
         return True
 
+    present: set[str] | None
+    try:
+        present = await faceid_present_names()
+    except Exception:
+        log.exception("Face ID present list failed")
+        present = None
+
     for card in cards:
         uid = card["uid"]
         status = card["status"]
@@ -446,6 +536,10 @@ async def process_snapshot(
             try:
                 html_text = await fetch_task(uid)
                 spec = parse_task_spec(html_text)
+                if need_taken and document_line_count(card, spec) <= 1:
+                    await asyncio.sleep(2)
+                    html_text = await fetch_task(uid)
+                    spec = parse_task_spec(html_text)
             except Exception:
                 log.exception("DMBoard task %s fetch failed", uid)
         worker = _pick_worker(card, spec, html_text)
@@ -456,7 +550,9 @@ async def process_snapshot(
                     card,
                     spec,
                     worker,
-                    free_names=free_picker_names(cards, extra_busy=worker),
+                    free_names=free_picker_names(
+                        cards, extra_busy=worker, present=present
+                    ),
                 )
             )
             taken_sent = 1

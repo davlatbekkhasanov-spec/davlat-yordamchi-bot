@@ -17,7 +17,7 @@ from metrics_import import period_key_for_day, resolve_employee_name
 log = logging.getLogger(__name__)
 
 EMPLOYEES = [
-    "Sagdullaev Yunus",
+    "Shodiboev Shuxrat",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",
     "Samadov To'lqin",
@@ -25,8 +25,8 @@ EMPLOYEES = [
     "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
-    "Mustafoev Abdullo",
-    "Rajabboev Pulat",
+    "Davronov Davrbek",
+    "Rajabov Asadbek",
 ]
 
 
@@ -125,7 +125,7 @@ async def replay_hub_categories_for_day(day_iso: str) -> int:
         cur.execute(
             """
             SELECT DISTINCT tg_id FROM cross_bot_events
-            WHERE day = ? AND bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'martekovka')
+            WHERE day = ? AND bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'proverka', 'martekovka')
             """,
             (day_iso,),
         )
@@ -143,7 +143,7 @@ def hub_category_days_in_db() -> list[str]:
     cur.execute(
         """
         SELECT DISTINCT day FROM cross_bot_events
-        WHERE bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'martekovka')
+        WHERE bot_key IN ('mesta', 'inventarizatsiya', 'prihod', 'proverka', 'martekovka')
         ORDER BY day
         """
     )

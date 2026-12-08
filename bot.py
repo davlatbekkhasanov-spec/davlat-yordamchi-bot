@@ -211,7 +211,7 @@ def today_local() -> date:
     return datetime.now(TZ).date()
 
 EMPLOYEES = [
-    "Sagdullaev Yunus",
+    "Shodiboev Shuxrat",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",
     "Anvarov Daurbek",
@@ -219,8 +219,8 @@ EMPLOYEES = [
     "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
-    "Mustafoev Abdullo",
-    "Rajabboev Pulat",
+    "Davronov Davrbek",
+    "Rajabov Asadbek",
 ]
 
 CATEGORIES = [
@@ -297,6 +297,7 @@ DEL_CONFIRM_TEXTS = frozenset({BTN_DEL_CONFIRM, "🗑 Ўчиришни тасд�
 
 # PINлар (ходимларга берилади)
 EMPLOYEE_PINS = {
+    "Shodiboev Shuxrat": "1111",
     "Sagdullaev Yunus": "1111",
     "Toxirov Muslimbek": "2222",
     "Ravshanov Oxunjon": "3333",
@@ -305,8 +306,10 @@ EMPLOYEE_PINS = {
     "Azatova Dilnoza": "6666",
     "Ravshanov Ziyodullo": "7777",
     "Ibodullaev Shoxijaxon": "8888",
+    "Davronov Davrbek": "9999",
     "Mustafoev Abdullo": "9999",
     "Zaynitdinov Diyorbek": "9999",
+    "Rajabov Asadbek": "0000",
     "Rajabboev Pulat": "0000",
 }
 

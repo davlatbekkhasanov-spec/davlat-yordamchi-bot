@@ -19,7 +19,7 @@ from ranking_broadcast import period_days_through
 TZ = ZoneInfo(os.getenv("TZ", "Asia/Tashkent"))
 
 EMPLOYEES = [
-    "Sagdullaev Yunus",
+    "Shodiboev Shuxrat",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",
     "Samadov To'lqin",
@@ -27,8 +27,8 @@ EMPLOYEES = [
     "Azatova Dilnoza",
     "Ravshanov Ziyodullo",
     "Ibodullaev Shoxijaxon",
-    "Mustafoev Abdullo",
-    "Rajabboev Pulat",
+    "Davronov Davrbek",
+    "Rajabov Asadbek",
 ]
 
 CATEGORIES = [
@@ -38,74 +38,74 @@ CATEGORIES = [
     "Счет ТСД",
     "Маркеровка",
     "АРМ диспетчер",
-    "Исправление пересортицы",
+    "Проверка сборки",
     "Переоценка",
     "Пересчет товаров",
     "Места хр",
 ]
 
 ROLE_META = [
-    {"key": "yordamchi", "label": "Ёрдамчи бот", "short": "Ёрд", "icon": "🧰", "color": "#00a8bc"},
-    {"key": "omborga", "label": "Омборга киритиш", "short": "Омбг", "icon": "🚛", "color": "#00afca"},
-    {"key": "ombor", "label": "Омбор хизмат", "short": "Омб", "icon": "📦", "color": "#ff822d"},
-    {"key": "yuk", "label": "Юк жараёни", "short": "Юк", "icon": "🛒", "color": "#5fc355"},
-    {"key": "sklad", "label": "Склад назорат", "short": "Скл", "icon": "📋", "color": "#9b6ef0"},
-    {"key": "ishxona", "label": "Ишхона назорат", "short": "Ишх", "icon": "🔧", "color": "#f0556e"},
+    {"key": "yordamchi", "label": "Бот-помощник", "short": "Пом", "icon": "🧰", "color": "#00a8bc"},
+    {"key": "omborga", "label": "Приём на склад", "short": "Приём", "icon": "🚛", "color": "#00afca"},
+    {"key": "ombor", "label": "Склад — сервис", "short": "Серв", "icon": "📦", "color": "#ff822d"},
+    {"key": "yuk", "label": "Разгрузка", "short": "Разгр", "icon": "🛒", "color": "#5fc355"},
+    {"key": "sklad", "label": "Склад-контроль", "short": "Скл", "icon": "📋", "color": "#9b6ef0"},
+    {"key": "ishxona", "label": "Офис-контроль", "short": "Офис", "icon": "🔧", "color": "#f0556e"},
 ]
 
 METRIC_LABELS_CYRL = {
-    "holat": "Ҳолат",
+    "holat": "Статус",
     "reys": "Рейс",
-    "ish vaqti": "Иш вақти",
-    "jami vaqt": "Жами вақт",
-    "dam": "Дам",
-    "son": "Сония",
-    "ma'lumot": "Маълумот",
-    "shikoyat": "Шикоят",
-    "info": "Маълумот",
+    "ish vaqti": "Рабочее время",
+    "jami vaqt": "Всего времени",
+    "dam": "Перерыв",
+    "son": "Сек",
+    "ma'lumot": "Данные",
+    "shikoyat": "Жалоба",
+    "info": "Данные",
 }
 
 ROLE_LABELS_CYRL = {
-    "omborga": "Омборга киритиш",
-    "ombor": "Омбор хизмат",
-    "yuk": "Юк жараёни",
-    "sklad": "Склад назорат",
-    "ishxona": "Ишхона назорат",
+    "omborga": "Приём на склад",
+    "ombor": "Склад — сервис",
+    "yuk": "Разгрузка",
+    "sklad": "Склад-контроль",
+    "ishxona": "Офис-контроль",
 }
 
 ROLE_REPORTS = {
     "yordamchi": [
-        "Кунлик категория очколари (10 йўналиш)",
-        "Энг кучли категория",
-        "Период жами (2-санадан)",
-        "Кечага нисбат",
+        "Дневные баллы категорий (10 направлений)",
+        "Сильнейшая категория",
+        "Итого за период (со 2-го числа)",
+        "К вчерашнему",
     ],
     "omborga": [
-        "Рейслар сони",
-        "Иш вақти / дам",
-        "Юк масофаси (m)",
-        "Очко: рейс×2 + иш÷2",
+        "Число рейсов",
+        "Работа / пауза",
+        "Дистанция груза (м)",
+        "Очки: рейс×2 + время÷2",
     ],
     "ombor": [
-        "Аризалар / буюртмалар",
-        "Бажариш вақти",
-        "Кунлик жами иш вақти",
-        "Очко: дақиқа×1",
+        "Заявки / заказы",
+        "Время выполнения",
+        "Дневное рабочее время",
+        "Баллы: минуты×1",
     ],
     "yuk": [
-        "Иш вақти (сония)",
-        "Кунлик жараён",
-        "Очко: дақиқа÷2",
+        "Рабочее время (сек)",
+        "Процесс за день",
+        "Баллы: минуты÷2",
     ],
     "sklad": [
-        "Саналди / жой / хато",
-        "Папка прогресс",
-        "Очко: саналди×2",
+        "Посчитано / место / ошибка",
+        "Прогресс папки",
+        "Очки: посчитано×2",
     ],
     "ishxona": [
-        "Очиқ шикоятлар",
-        "Бартараф / рад",
-        "Очко: −40 / шикоят",
+        "Открытые жалобы",
+        "Устранено / отказ",
+        "Очки: −40 / жалоба",
     ],
 }
 
@@ -322,6 +322,7 @@ def build_shift_matrix(day: str) -> list[dict]:
                     "total": total,
                     "work_time": _fmt_hms(work_sec),
                     "categories": cats,
+                    "hub": hub,
                 }
             )
 
@@ -342,23 +343,33 @@ def build_employee_details(matrix: list[dict]) -> list[dict]:
             block = row["roles"].get(meta["key"], {})
             lines: list[dict] = []
             if meta["key"] == "yordamchi":
+                from daily_report_card import HUB_CATEGORY_MAP
+                from points_breakdown import explain_bot_formula
+
+                hub_rev = {cat: key for key, cat in HUB_CATEGORY_MAP.items()}
+                hub = row.get("hub") or {}
                 for cat, pts in sorted(row.get("categories", {}).items(), key=lambda x: -x[1]):
-                    lines.append({"label": cat, "value": f"{pts} бирлик", "points": f"+{pts}"})
+                    key = hub_rev.get(cat)
+                    formula = ""
+                    if key and hub.get(key):
+                        _, formula = explain_bot_formula(key, hub[key])
+                    value = formula if formula and formula != "—" else f"{pts} ед."
+                    lines.append({"label": cat, "value": value, "points": f"+{pts}"})
                 if not lines:
-                    lines.append({"label": "Фаолият", "value": "йўқ", "points": "—"})
+                    lines.append({"label": "Активность", "value": "нет", "points": "—"})
             else:
                 if block.get("active"):
                     for m in block.get("metrics", []):
                         lines.append({"label": m["k"], "value": m["v"], "points": ""})
                     if block.get("formula"):
-                        lines.append({"label": "Ҳисоб", "value": block["formula"], "points": ""})
+                        lines.append({"label": "Расчёт", "value": block["formula"], "points": ""})
                     if block.get("summary"):
-                        lines.append({"label": "Хулоса", "value": block["summary"][:100], "points": ""})
+                        lines.append({"label": "Итог", "value": block["summary"][:100], "points": ""})
                 if not lines:
-                    note = "йўқ"
+                    note = "нет"
                     if meta["key"] == "yuk":
-                        note = "йўқ — бу кун юк ботида иш вақти 0"
-                    lines.append({"label": "Фаолият", "value": note, "points": "—"})
+                        note = "нет — в этот день в боте погрузки 0 рабочего времени"
+                    lines.append({"label": "Активность", "value": note, "points": "—"})
             pts = int(block.get("points") or 0)
             sections.append(
                 {

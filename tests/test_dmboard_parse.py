@@ -9,6 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from dmboard_parse import (
+    format_document_lines,
     login_retry_seconds,
     parse_board,
     parse_executors,
@@ -119,11 +120,13 @@ def test_spec_wait_and_comment():
 def test_canonical_1c_names():
     assert canonical_employee_name("Ибодуллоев Шохжахон") == "Ibodullaev Shoxijaxon"
     assert canonical_employee_name("Анваров Даврбек") == "Anvarov Daurbek"
-    assert tsd_credit_employee("Анваров Даврбек") == CANONICAL_PULAT
-    assert tsd_credit_employee("А Даврбек") == CANONICAL_PULAT
-    assert tsd_credit_employee("ТСД А Даврбек") == CANONICAL_PULAT
-    assert tsd_credit_employee("Зайниддинов Диёрбек") == CANONICAL_ABDULLO
-    assert tsd_credit_employee("З Диёрбек") == CANONICAL_ABDULLO
+    from employee_registry import CANONICAL_ASADBEK, CANONICAL_DAVRBEK
+
+    assert tsd_credit_employee("Анваров Даврбек") == CANONICAL_ASADBEK
+    assert tsd_credit_employee("А Даврбек") == CANONICAL_ASADBEK
+    assert tsd_credit_employee("ТСД А Даврбек") == CANONICAL_ASADBEK
+    assert tsd_credit_employee("Зайниддинов Диёрбек") == CANONICAL_DAVRBEK
+    assert tsd_credit_employee("З Диёрбек") == CANONICAL_DAVRBEK
 
 
 def test_sum_completed_schet_lines():
@@ -137,7 +140,9 @@ def test_taken_and_done_text():
     spec = parse_task_spec(SPEC)
     taken = format_taken_message(card, spec, "Ибодуллоев Шохжахон")
     done = format_done_message(parse_board(BOARD)[2], spec, "Ибодуллоев Шохжахон")
-    assert "Ibodullaev Shoxijaxon взял заказ" in taken
+    assert "Шохжахон взял заказ" in taken
+    assert "Ibodullaev" not in taken
+    assert "Shoxijaxon" not in taken
     assert "3:30" in taken
     assert "закончил сборку" in done
     assert "Комментарий (места): <b>A-14</b>" in done
@@ -147,13 +152,25 @@ def test_taken_and_done_text():
         "Анваров Даврбек",
         free_names=["Ravshanov Oxunjon", CANONICAL_ABDULLO],
     )
-    assert "Rajabboev Pulat взял заказ" in daurbek_taken
+    assert "Пулат взял заказ" in daurbek_taken
+    assert "Rajabboev" not in daurbek_taken
     assert "Daurbek" not in daurbek_taken
     assert "Свободные сотрудники" in daurbek_taken
-    assert "Ravshanov Oxunjon" in daurbek_taken
-    assert CANONICAL_ABDULLO in daurbek_taken
+    assert "Сборщик — Охунжон" in daurbek_taken
+    assert "Кладовщик — Абдулло" in daurbek_taken
+    assert "мест хранения" not in daurbek_taken
+    assert "Ravshanov" not in daurbek_taken
+    assert "Oxunjon" not in daurbek_taken
     diyor_done = format_done_message(parse_board(BOARD)[2], spec, "Зайниддинов Диёрбек")
-    assert "Mustafoev Abdullo закончил сборку" in diyor_done
+    assert "Абдулло закончил сборку" in diyor_done
+    assert "Mustafoev" not in diyor_done
+    assert "Abdullo" not in diyor_done
+    early = dict(card, lines="1 стр.")
+    late_spec = dict(spec, **{"Строк всего": "43", "Строк отбора": "43"})
+    taken_full = format_taken_message(early, late_spec, "Равшанов Зиёдулло")
+    assert "43 стр." in taken_full
+    assert "1 стр." not in taken_full
+    assert format_document_lines({"lines": "1 стр."}, {"Строк всего": "43"}) == "43 стр."
 
 
 def test_operator_stats_csv_strok():
