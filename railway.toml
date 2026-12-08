@@ -7,5 +7,5 @@ builder = "DOCKERFILE"
 dockerfilePath = "Dockerfile"
 
 [deploy]
-startCommand = "python tools/recover_db_and_seed_photos.py && python bot.py"
+startCommand = "python tools/start_hub.py"
 restartPolicyType = "ON_FAILURE"
