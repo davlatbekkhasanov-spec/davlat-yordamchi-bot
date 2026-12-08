@@ -30,6 +30,7 @@ from dmboard_parse import (
     sum_completed_schet_lines,
 )
 from employee_registry import (
+    CANONICAL_YUNUS,
     CANONICAL_ASADBEK,
     CANONICAL_ABDULLO,
     CANONICAL_BEHZOD,
@@ -61,6 +62,7 @@ TSD_PICKERS = (
     CANONICAL_SHOXIJAXON,
     CANONICAL_DAVRBEK,
     "Toxirov Muslimbek",
+    CANONICAL_YUNUS,
     CANONICAL_SHUXRAT,
     CANONICAL_DILNOZA,
     CANONICAL_BEHZOD,
@@ -74,8 +76,8 @@ GIVEN_NAME_CYR = {
     CANONICAL_DAVRBEK: "Дарвбек",
     CANONICAL_ABDULLO: "Дарвбек",
     "Toxirov Muslimbek": "Муслимбек",
+    CANONICAL_YUNUS: "Юнус",
     CANONICAL_SHUXRAT: "Шухрат",
-    "Sagdullaev Yunus": "Шухрат",
     CANONICAL_DILNOZA: "Дилноза",
     CANONICAL_BEHZOD: "Вакансия",
     CANONICAL_DAURBEK: "Асадбек",
@@ -88,6 +90,7 @@ FREE_LIST_LABELS = {
     CANONICAL_SHOXIJAXON: "Кладовщик — Шохжахон",
     CANONICAL_DAVRBEK: "Кладовщик — Дарвбек",
     "Toxirov Muslimbek": "Контролёр — Муслимбек",
+    CANONICAL_YUNUS: "Оператор — Юнус",
     CANONICAL_SHUXRAT: "Оператор — Шухрат",
     CANONICAL_DILNOZA: "Оператор — Дилноза",
     CANONICAL_BEHZOD: "Вакансия",

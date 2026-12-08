@@ -19,6 +19,7 @@ from ranking_broadcast import period_days_through
 TZ = ZoneInfo(os.getenv("TZ", "Asia/Tashkent"))
 
 EMPLOYEES = [
+    "Sagdullaev Yunus",
     "Shodiboev Shuxrat",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",

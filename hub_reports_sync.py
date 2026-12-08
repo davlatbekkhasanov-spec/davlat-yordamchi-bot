@@ -17,6 +17,7 @@ from metrics_import import period_key_for_day, resolve_employee_name
 log = logging.getLogger(__name__)
 
 EMPLOYEES = [
+    "Sagdullaev Yunus",
     "Shodiboev Shuxrat",
     "Toxirov Muslimbek",
     "Ravshanov Oxunjon",
