@@ -166,17 +166,16 @@ GROUP_ID = int(os.getenv("GROUP_ID", "-1001877019294"))
 INGEST_CHAT_ID = int(os.getenv("YORDAMCHI_INGEST_CHAT_ID", "0") or "0") or GROUP_ID
 TZ = ZoneInfo(os.getenv("TZ", "Asia/Tashkent"))
 
-def _parse_admin_ids() -> set[int]:
-    raw = os.getenv("ADMIN_IDS", "").strip()
-    out = {5732350707, 2624538, 6991673998, 1432810519}
-    for part in raw.replace(";", ",").split(","):
-        part = part.strip()
-        if part.isdigit():
-            out.add(int(part))
-    return out
+from bot_security import (
+    SpamSlashMiddleware,
+    load_security_config,
+    make_is_admin,
+    verify_bot_identity,
+)
 
-
-ADMINS = _parse_admin_ids()
+_SECURITY_CFG = load_security_config()
+ADMINS: set[int] = set(_SECURITY_CFG["admin_ids"])
+_IS_ADMIN = make_is_admin(_SECURITY_CFG)
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -187,7 +186,11 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 REPORT_TO_GROUP = _env_bool("REPORT_TO_GROUP", True)
-REPORT_ADMIN_DM_ID = int(os.getenv("REPORT_ADMIN_DM_ID", "1432810519") or "1432810519")
+_report_admin_raw = os.getenv("REPORT_ADMIN_DM_ID", "").strip()
+if _report_admin_raw.isdigit():
+    REPORT_ADMIN_DM_ID = int(_report_admin_raw)
+else:
+    REPORT_ADMIN_DM_ID = min(ADMINS) if ADMINS else 0
 
 # Kunlik reyting (alohida xabar, 00:01) — productionda default yoqilgan
 RANKING_BROADCAST_ENABLED = _env_bool("RANKING_BROADCAST_ENABLED", True)
@@ -321,6 +324,8 @@ EMPLOYEE_PINS = {
 
 bot = Bot(token=TOKEN)
 dp = Dispatcher()
+
+dp.message.middleware(SpamSlashMiddleware(_IS_ADMIN))
 
 
 # ============================================================
@@ -842,7 +847,7 @@ def is_private(m: Message) -> bool:
     return m.chat.type == "private"
 
 def is_admin(user_id: int) -> bool:
-    return user_id in ADMINS
+    return _IS_ADMIN(user_id)
 
 def get_period_key(d: date | None = None) -> str:
     """
@@ -3407,6 +3412,18 @@ async def _auto_backup_db() -> None:
 
 
 async def main():
+    from aiogram.exceptions import TelegramConflictError
+
+    from telegram_polling_guard import WebhookLockdownError, ensure_polling_mode, webhook_watchdog
+
+    try:
+        await ensure_polling_mode(bot)
+        await verify_bot_identity(bot, expected_username=_SECURITY_CFG["expected_username"])
+    except WebhookLockdownError:
+        logging.critical("Startup aborted: foreign webhook — revoke token in BotFather if hijacked")
+        raise
+    asyncio.create_task(webhook_watchdog(bot))
+
     logging.info(persistence_status_line(DB_PATH))
     try:
         from db_backup import write_backup_files
@@ -3490,16 +3507,17 @@ async def main():
         await maybe_catchup_ranking()
     except Exception:
         logging.exception("Kunlik reyting catch-up xato")
-    webhook_guard = None
     try:
-        from telegram_polling_guard import ensure_polling_mode, start_webhook_guard
-
-        await ensure_polling_mode(bot)
-        webhook_guard = start_webhook_guard(bot)
-        await dp.start_polling(bot)
+        logging.info(
+            "Starting polling (single instance). HTTP 409 = token used elsewhere — revoke at BotFather."
+        )
+        await dp.start_polling(bot, drop_pending_updates=True)
+    except TelegramConflictError:
+        logging.critical(
+            "Telegram 409 Conflict: another getUpdates client holds BOT_TOKEN — stop duplicates or revoke token"
+        )
+        raise
     finally:
-        if webhook_guard:
-            webhook_guard.cancel()
         dmboard_task.cancel()
         if scheduler:
             scheduler.shutdown(wait=False)
