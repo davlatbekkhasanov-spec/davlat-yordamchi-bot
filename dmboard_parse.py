@@ -199,6 +199,24 @@ def parse_line_count(lines: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+def document_line_count(card: dict[str, Any], spec: dict[str, str] | None = None) -> int:
+    """Document size, not 'picked so far' on the board card."""
+    spec = spec or {}
+    return max(
+        parse_line_count(str(card.get("lines") or "")),
+        parse_line_count(str(spec.get("Строк всего") or "")),
+        parse_line_count(str(spec.get("Строк отбора") or "")),
+        parse_line_count(str(spec.get("Строк приёмки") or "")),
+    )
+
+
+def format_document_lines(card: dict[str, Any], spec: dict[str, str] | None = None) -> str:
+    n = document_line_count(card, spec)
+    if n > 0:
+        return f"{n} стр."
+    return str(card.get("lines") or "").strip()
+
+
 def is_schet_tsd_template(template: str) -> bool:
     t = (template or "").lower().replace("ё", "е")
     return "счет" in t
