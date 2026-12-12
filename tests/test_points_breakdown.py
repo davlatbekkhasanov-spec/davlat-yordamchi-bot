@@ -14,8 +14,8 @@ def test_explain_omborga():
     pts, formula = explain_bot_formula(
         "omborga", "Reys 7, yuk 105m, ish 2:45, dam 0:14"
     )
-    assert pts == 15  # 7*2 + ceil(165)/2 = 14+1
-    assert "7×2" in formula
+    assert pts == 14  # 7×2, vaqt hisobga olinmaydi
+    assert "reys 7" in formula
 
 
 def test_format_daily_has_table():
