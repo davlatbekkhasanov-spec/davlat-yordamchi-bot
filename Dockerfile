@@ -19,6 +19,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY . .
+COPY assets/emergency/hub_emergency.sqlite /app/assets/emergency/hub_emergency.sqlite
 
 RUN mkdir -p /data
 ENV DB_PATH=/data/data.db
