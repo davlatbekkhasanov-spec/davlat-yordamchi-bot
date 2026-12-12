@@ -22,7 +22,8 @@ def test_ranking_html_russian_labels():
     assert "Рейтинг команды" in html
     assert '<div class="zone-header zone-green">' not in html
     assert "ТОП-3" not in html
-    assert "ОСТАЛЬНАЯ КОМАНДА" in html
+    assert "ОСТАЛЬНАЯ КОМАНДА" not in html.split("</style>")[-1]
+    assert '<div class="zone-header' not in html.split("</style>")[-1]
     assert "Всего очков" in html
     assert "Активные сотрудники" in html
     assert " очко</" not in html and " очко " not in html

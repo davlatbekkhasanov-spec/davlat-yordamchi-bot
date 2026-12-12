@@ -19,8 +19,10 @@ def test_row_display_fields_fighters():
 def test_html_no_green_zone_header_yellow_fighters():
     leaders = [_row(i, f"Emp{i}", 9000 - i * 400) for i in range(1, 9)]
     html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=8)
-    assert '<div class="zone-header zone-green">' not in html
-    assert "ЗЕЛЁНАЯ ЗОНА" not in html.split("</style>")[-1]
+    body = html.split("</style>")[-1]
+    assert '<div class="zone-header' not in body
+    assert "ЗЕЛЁНАЯ ЗОНА" not in body
+    assert "ОСТАЛЬНАЯ КОМАНДА" not in body
     assert html.count("БОРЦЫ") == 2
     assert "rank-tier-yellow-mid" in html
     assert "rank-chip-yellow" in html

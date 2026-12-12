@@ -34,7 +34,7 @@ def test_html_bottom_chip_not_big_header():
     assert html.count("НЕУДАЧНИК") == 3
     assert "НЕУДАЧНИКИ" not in html
     assert "Низкие показатели" not in html
-    assert "zone-header zone-red" not in html
+    assert '<div class="zone-header' not in html.split("</style>")[-1]
     assert '<div class="zone-sub' not in html
     assert "Emp6" in html and "Emp8" in html
     assert html.count("Emp6") == 1

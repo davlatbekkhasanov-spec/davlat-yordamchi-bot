@@ -1057,53 +1057,6 @@ body {
   border-top: 2px solid rgba(184, 207, 230, 0.9);
 }
 
-.zone-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.zone-header.zone-green {
-  margin-bottom: 2px;
-  color: #065f46;
-  background: linear-gradient(90deg, rgba(209, 250, 229, 0.95), rgba(236, 253, 245, 0.85));
-  border: 1px solid rgba(16, 185, 129, 0.35);
-}
-
-.zone-header.zone-rest {
-  margin-top: 6px;
-  color: #334155;
-  background: linear-gradient(90deg, rgba(241, 245, 249, 0.98), rgba(248, 250, 252, 0.92));
-  border: 1px solid rgba(148, 163, 184, 0.35);
-}
-
-.zone-header.zone-red {
-  margin-top: 14px;
-  color: #7f1d1d;
-  background: linear-gradient(90deg, rgba(254, 226, 226, 0.98), rgba(254, 202, 202, 0.92));
-  border: 2px solid rgba(239, 68, 68, 0.55);
-  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.15);
-}
-
-.zone-sub {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-  padding: 0 16px 6px;
-  letter-spacing: 0.02em;
-}
-
-.zone-sub-red {
-  color: #991b1b;
-  font-weight: 700;
-}
-
 .rank-card.rank-tier-red-bottom {
   border-color: #ef4444;
   border-left: 5px solid #dc2626;
