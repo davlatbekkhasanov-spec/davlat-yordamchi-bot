@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from daily_report_card import LeaderRow, _fmt_footer_date
+from ranking_avatar import leader_avatar_fields
 from ranking_broadcast import apply_leader_gap_layout
 from report_format import fmt_points
 from report_html import _css_text, _env, _logo_b64
@@ -18,6 +19,8 @@ def build_ranking_html(
     ref_date: date,
     leaders: list[LeaderRow],
     active: int,
+    *,
+    gap_leader_avatar: bytes | None = None,
 ) -> str:
     layout = apply_leader_gap_layout(leaders)
     display_rows = layout.list_rows
@@ -51,6 +54,7 @@ def build_ranking_html(
             "score_cls": pts["cls"],
             "work_time": gl.work_time or "00:00",
             "pct": gl.pct,
+            **leader_avatar_fields(gl.name, gap_leader_avatar),
         }
 
     top = layout.gap_leader or (leaders[0] if leaders else None)

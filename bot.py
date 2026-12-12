@@ -115,6 +115,7 @@ from employee_photo_admin import (
     start_photo_upload,
 )
 from ranking_broadcast import (
+    apply_leader_gap_layout,
     build_team_rankings,
     format_ranking_lines,
     init_schema as init_ranking_schema,
@@ -977,8 +978,21 @@ async def broadcast_daily_ranking(day_iso: str | None = None, *, force: bool = F
         employee_tg_map=await employee_tg_map(),
         db_fetchone=db_fetchone,
     )
+    gap_leader_avatar: bytes | None = None
+    gap_layout = apply_leader_gap_layout(leaders)
+    if gap_layout.gap_leader:
+        tg_map = await employee_tg_map()
+        tg_set = tg_ids_for_employee(gap_layout.gap_leader.name, employee_tg_map=tg_map)
+        uid = next(iter(tg_set), 0) if tg_set else 0
+        gap_leader_avatar = await get_employee_photo(uid, employee=gap_layout.gap_leader.name)
     try:
-        png = await render_ranking_png(period, ref, leaders, active)
+        png = await render_ranking_png(
+            period,
+            ref,
+            leaders,
+            active,
+            gap_leader_avatar=gap_leader_avatar,
+        )
         await safe_ranking_send_png(png)
     except Exception:
         logging.exception("Reyting PNG xato, matn fallback")

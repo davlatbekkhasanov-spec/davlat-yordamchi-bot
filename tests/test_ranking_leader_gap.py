@@ -44,9 +44,26 @@ def test_renumber_three_plus():
 def test_html_includes_gap_leader_block():
     leaders = [_row(1, "L", 8139), _row(2, "S", 3775)]
     html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=2)
-    assert "ranking-gap-leader" in html
+    assert "ranking-gap-leader--dream" in html
     assert "🔥" in html
+    assert "👑" in html
     assert "Лидер" in html
+    assert "ranking-gap-avatar--initials" in html
     assert "3775" in html or "+3" in html  # formatted points
     # Ro‘yxatda birinchi raqam — asl 2-o‘rin
-    assert 'rank-tier-green-1' in html
+    assert "rank-tier-green-1" in html
+
+
+def test_html_gap_leader_with_avatar_uri():
+    leaders = [_row(1, "Sagdullaev Yunus", 8139), _row(2, "S", 3775)]
+    tiny_png = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+    html = build_ranking_html(
+        "2026-12",
+        date(2026, 12, 12),
+        leaders,
+        active=2,
+        gap_leader_avatar=tiny_png,
+    )
+    assert "ranking-gap-avatar" in html
+    assert "data:image/png;base64," in html
+    assert "ranking-gap-avatar--initials" not in html

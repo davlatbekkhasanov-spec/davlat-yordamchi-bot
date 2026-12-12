@@ -101,10 +101,18 @@ async def render_ranking_png(
     ref_date: date,
     leaders,
     active: int,
+    *,
+    gap_leader_avatar: bytes | None = None,
 ) -> bytes:
     from ranking_html import build_ranking_html
 
-    html = build_ranking_html(period, ref_date, leaders, active)
+    html = build_ranking_html(
+        period,
+        ref_date,
+        leaders,
+        active,
+        gap_leader_avatar=gap_leader_avatar,
+    )
     if await _ensure_playwright():
         try:
             return await html_to_png(html)
