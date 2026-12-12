@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from daily_report_card import LeaderRow, _fmt_footer_date
+from ranking_broadcast import apply_leader_gap_layout
 from report_format import fmt_points
 from report_html import _css_text, _env, _logo_b64
 
@@ -18,8 +19,11 @@ def build_ranking_html(
     leaders: list[LeaderRow],
     active: int,
 ) -> str:
+    layout = apply_leader_gap_layout(leaders)
+    display_rows = layout.list_rows
+
     rows = []
-    for row in leaders:
+    for row in display_rows:
         pts = fmt_points(row.score)
         rows.append(
             {
@@ -36,7 +40,20 @@ def build_ranking_html(
             }
         )
 
-    top = leaders[0] if leaders else None
+    gap_leader_ctx = None
+    if layout.gap_leader:
+        gl = layout.gap_leader
+        pts = fmt_points(gl.score)
+        gap_leader_ctx = {
+            "name": gl.name,
+            "score": gl.score,
+            "score_text": pts["text"],
+            "score_cls": pts["cls"],
+            "work_time": gl.work_time or "00:00",
+            "pct": gl.pct,
+        }
+
+    top = layout.gap_leader or (leaders[0] if leaders else None)
     top_score = top.score if top else 0
     top_name = top.name if top and top.score > 0 else "—"
     total_score = sum(r.score for r in leaders)
@@ -53,5 +70,7 @@ def build_ranking_html(
         "top_name": top_name,
         "total_score": total_score,
         "leaders": rows,
+        "gap_leader": gap_leader_ctx,
+        "gap_leader_mode": layout.gap_leader is not None,
     }
     return _env().get_template("ranking.html").render(**ctx)
