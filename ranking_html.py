@@ -12,6 +12,8 @@ from report_html import _css_text, _env, _logo_b64
 
 _MEDALS = {1: "1", 2: "2", 3: "3"}
 _TIERS = {1: "green-1", 2: "green-2", 3: "green-3"}
+_TOP_CHIPS = {1: "ТОП 1", 2: "ТОП 2", 3: "ТОП 3"}
+_BOTTOM_CHIP = "НЕУДАЧНИК"
 BOTTOM_ZONE_SIZE = 3
 
 
@@ -26,7 +28,15 @@ def split_ranking_bottom_zone(
     main = list(rows[:-size])
     bottom = []
     for r in rows[-size:]:
-        bottom.append({**r, "tier": "red-bottom", "medal": str(r["rank"])})
+        bottom.append(
+            {
+                **r,
+                "tier": "red-bottom",
+                "medal": str(r["rank"]),
+                "chip": _BOTTOM_CHIP,
+                "chip_tone": "red",
+            }
+        )
     return main, bottom
 
 
@@ -56,6 +66,8 @@ def build_ranking_html(
                 "work_time": row.work_time or "00:00",
                 "pct": row.pct,
                 "zero": row.score <= 0,
+                "chip": _TOP_CHIPS.get(row.rank),
+                "chip_tone": _TIERS.get(row.rank) if row.rank in _TOP_CHIPS else None,
             }
         )
 

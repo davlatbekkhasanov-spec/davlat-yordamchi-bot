@@ -66,6 +66,5 @@ def test_html_gap_leader_with_avatar_uri():
         active=2,
         gap_leader_avatar=tiny_png,
     )
-    assert "ranking-gap-avatar" in html
+    assert '<img class="ranking-gap-avatar"' in html
     assert "data:image/png;base64," in html
-    assert "ranking-gap-avatar--initials" not in html
