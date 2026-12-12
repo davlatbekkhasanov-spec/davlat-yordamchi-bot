@@ -13,7 +13,7 @@ from report_html import _css_text, _env, _logo_b64
 _MEDALS = {1: "1", 2: "2", 3: "3"}
 _TIERS = {1: "green-1", 2: "green-2", 3: "green-3"}
 _TOP_CHIPS = {1: "ТОП 1", 2: "ТОП 2", 3: "ТОП 3"}
-_FIGHTER_CHIP = "БОРЦЫ"
+_FIGHTER_CHIP = "БОРЕЦ"
 _FIGHTER_RANKS = frozenset({4, 5})
 _BOTTOM_CHIP = "НЕУДАЧНИК"
 BOTTOM_ZONE_SIZE = 3
