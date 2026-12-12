@@ -1,4 +1,4 @@
-"""4–5 o‘rinlar: sariq qator va chip БОРЦЫ."""
+"""4–5 o‘rinlar: sariq qator va chip БОРЕЦ."""
 
 from datetime import date
 
@@ -11,8 +11,8 @@ def _row(rank: int, name: str, score: int) -> LeaderRow:
 
 
 def test_row_display_fields_fighters():
-    assert _row_display_fields(4) == ("yellow-mid", "БОРЦЫ", "yellow")
-    assert _row_display_fields(5) == ("yellow-mid", "БОРЦЫ", "yellow")
+    assert _row_display_fields(4) == ("yellow-mid", "БОРЕЦ", "yellow")
+    assert _row_display_fields(5) == ("yellow-mid", "БОРЕЦ", "yellow")
     assert _row_display_fields(6) == ("default", None, None)
 
 
@@ -23,7 +23,7 @@ def test_html_no_green_zone_header_yellow_fighters():
     assert '<div class="zone-header' not in body
     assert "ЗЕЛЁНАЯ ЗОНА" not in body
     assert "ОСТАЛЬНАЯ КОМАНДА" not in body
-    assert html.count("БОРЦЫ") == 2
+    assert html.count("БОРЕЦ") == 2
     assert "rank-tier-yellow-mid" in html
     assert "rank-chip-yellow" in html
     assert "Emp4" in html and "Emp5" in html
