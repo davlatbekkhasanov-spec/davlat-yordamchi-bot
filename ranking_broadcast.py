@@ -175,18 +175,22 @@ def format_ranking_lines(
     active: int,
 ) -> list[str]:
     layout = apply_leader_gap_layout(leaders)
-    lines = [f"Период (2-sana): {period}", f"Holat: {ref_date.isoformat()}", ""]
-    lines.append("🏆 REYTING:")
+    lines = [
+        f"Период (2-я дата): {period}",
+        f"Состояние: {ref_date.isoformat()}",
+        "",
+    ]
+    lines.append("🏆 РЕЙТИНГ:")
     if layout.gap_leader:
         gl = layout.gap_leader
         wt = f" · ⏱ {gl.work_time}" if gl.work_time and gl.work_time != "00:00" else ""
-        lines.append(f"🔥 ЛИДЕР — {gl.name} — {gl.score} ochko ({gl.pct}%){wt}")
+        lines.append(f"🔥 ЛИДЕР — {gl.name} — {gl.score} очков ({gl.pct}%){wt}")
         lines.append("")
     for row in layout.list_rows:
         medal = _MEDALS.get(row.rank, f"{row.rank}.")
         wt = f" · ⏱ {row.work_time}" if row.work_time and row.work_time != "00:00" else ""
-        lines.append(f"{medal} {row.name} — {row.score} ochko ({row.pct}%){wt}")
+        lines.append(f"{medal} {row.name} — {row.score} очков ({row.pct}%){wt}")
     lines.append("")
-    lines.append(f"Jami faol: {active} / {len(leaders)}")
-    lines.append("Ochko = period kategoriya + yordamchi botlar (yig'ilgan)")
+    lines.append(f"Активных сотрудников: {active} / {len(leaders)}")
+    lines.append("Очки = категории периода + вспомогательные боты (накопительно)")
     return lines

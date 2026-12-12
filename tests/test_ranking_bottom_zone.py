@@ -31,7 +31,10 @@ def test_html_neudachniki_zone():
     html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=8)
     assert "НЕУДАЧНИКИ" in html
     assert "rank-tier-red-bottom" in html
-    assert "6–8 o‘rin" in html or "6–8 o" in html
+    assert "Низкие показатели" in html
+    assert "6–8 места" in html
+    assert "Рейтинг команды" in html
+    assert "очков" in html
     assert "Emp6" in html and "Emp8" in html
     # Asosiy ro‘yxatda 6–8 qayta chiqmasin (faqat qizil blokda)
     assert html.count("Emp6") == 1

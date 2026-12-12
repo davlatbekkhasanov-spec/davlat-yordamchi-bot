@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="uz-Cyrl">
+<html lang="ru">
 <head>
   <meta charset="utf-8"/>
-  <title>Жамоа рейтинги</title>
+  <title>Рейтинг команды</title>
   <style>{{ css }}</style>
 </head>
 <body>
@@ -14,7 +14,7 @@
         <img class="company-logo" src="data:image/svg+xml;base64,{{ logo_b64 }}" alt="Kanstik Samarqand"/>
       </div>
       <div class="hero-center">
-        <h1 class="hero-title hero-title-ranking">Жамоа рейтинги</h1>
+        <h1 class="hero-title hero-title-ranking">Рейтинг команды</h1>
       </div>
       <div class="hero-trophy hero-trophy-wow" aria-hidden="true">
         <span class="hero-trophy-icon">🏆</span>
@@ -32,15 +32,15 @@
       <div class="meta-item">
         <span class="meta-ico">📅</span>
         <div class="meta-body">
-          <span class="meta-label">Холат</span>
+          <span class="meta-label">Состояние</span>
           <span class="meta-value">{{ ref_date }}</span>
         </div>
       </div>
       <div class="meta-item">
         <span class="meta-ico">👥</span>
         <div class="meta-body">
-          <span class="meta-label">Жамоа</span>
-          <span class="meta-value">{{ team_size }} нафар</span>
+          <span class="meta-label">Команда</span>
+          <span class="meta-value">{{ team_size }} чел.</span>
         </div>
       </div>
       <div class="meta-item">
@@ -58,17 +58,17 @@
         <div class="kpi-value kpi-leader-name">{{ top_name }}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Жами очко</div>
+        <div class="kpi-label">Всего очков</div>
         <div class="kpi-value kpi-green">+{{ total_score }}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Фаол ходим</div>
+        <div class="kpi-label">Активные сотрудники</div>
         <div class="kpi-value kpi-blue">{{ active }} / {{ team_size }}</div>
       </div>
     </div>
 
     <div class="section-block ranking-block-wow">
-      <div class="section-bar section-bar-wow">ЖАМОА РЕЙТИНГИ · БАРЧА ХОДИМЛАР</div>
+      <div class="section-bar section-bar-wow">РЕЙТИНГ КОМАНДЫ · ВСЕ СОТРУДНИКИ</div>
       {% if gap_leader %}
       <div class="ranking-gap-leader ranking-gap-leader--dream ranking-gap-leader--xl" role="presentation">
         <div class="ranking-gap-glow" aria-hidden="true"></div>
@@ -94,7 +94,7 @@
             <div class="ranking-gap-name">{{ gap_leader.name }}</div>
             <div class="ranking-gap-scoreline">
               <span class="ranking-gap-score-big {{ gap_leader.score_cls }}">{{ gap_leader.score_text }}</span>
-              <span class="ranking-gap-score-unit">очко</span>
+              <span class="ranking-gap-score-unit">очков</span>
             </div>
             <div class="ranking-gap-meta">
               <span class="ranking-gap-pct-badge">{{ gap_leader.pct }}%</span>
@@ -107,10 +107,10 @@
       </div>
       {% endif %}
       <div class="leaderboard">
-        <div class="zone-header zone-green">ЯШИЛ ЗОНА · ТОП-3</div>
+        <div class="zone-header zone-green">ЗЕЛЁНАЯ ЗОНА · ТОП-3</div>
         {% for row in leaders %}
         {% if row.rank == 4 %}
-        <div class="zone-header zone-rest">ҚОЛГАН ЖАМОА</div>
+        <div class="zone-header zone-rest">ОСТАЛЬНАЯ КОМАНДА</div>
         {% endif %}
         <div class="rank-card rank-tier-{{ row.tier }}{% if row.zero %} is-zero{% endif %}">
           <div class="rank-pos">
@@ -119,7 +119,7 @@
           <div class="rank-info">
             <div class="rank-name">{{ row.name }}</div>
             <div class="rank-meta">
-              <span class="rank-score {{ row.score_cls }}">{{ row.score_text }} очко</span>
+              <span class="rank-score {{ row.score_cls }}">{{ row.score_text }} очков</span>
               {% if row.work_time != "00:00" %}
               <span class="rank-time">⏱ {{ row.work_time }}</span>
               {% endif %}
@@ -136,7 +136,7 @@
         {% endfor %}
         {% if bottom_leaders %}
         <div class="zone-header zone-red">НЕУДАЧНИКИ</div>
-        <div class="zone-sub zone-sub-red">Past ko‘rsatkich · {{ bottom_leaders[0].rank }}–{{ bottom_leaders[-1].rank }} o‘rin</div>
+        <div class="zone-sub zone-sub-red">Низкие показатели — {{ bottom_leaders[0].rank }}–{{ bottom_leaders[-1].rank }} места</div>
         {% for row in bottom_leaders %}
         <div class="rank-card rank-tier-{{ row.tier }}{% if row.zero %} is-zero{% endif %}">
           <div class="rank-pos">
@@ -145,7 +145,7 @@
           <div class="rank-info">
             <div class="rank-name">{{ row.name }}</div>
             <div class="rank-meta">
-              <span class="rank-score rank-score-red {{ row.score_cls }}">{{ row.score_text }} очко</span>
+              <span class="rank-score rank-score-red {{ row.score_cls }}">{{ row.score_text }} очков</span>
               {% if row.work_time != "00:00" %}
               <span class="rank-time">⏱ {{ row.work_time }}</span>
               {% endif %}
@@ -165,11 +165,11 @@
     </div>
 
     <div class="ranking-note">
-      Очколар period davomida yig'iladi · kategoriya + yordamchi botlar · {{ ref_date_fmt }}
+      Очки накапливаются за период · категории + вспомогательные боты · {{ ref_date_fmt }}
     </div>
 
     <footer class="footer footer-ranking">
-      <span class="footer-brand">Период reyting tizimi</span>
+      <span class="footer-brand">Система периодного рейтинга</span>
       <span class="footer-date">{{ period }} · {{ ref_date_fmt }}</span>
     </footer>
   </div>
