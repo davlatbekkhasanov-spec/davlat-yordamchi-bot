@@ -8,7 +8,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from daily_report_card import _ceil_minutes, score_bot_summary
+from daily_report_card import _ceil_minutes, markirovka_points_from_poz, score_bot_summary
 
 
 def test_ceil_minutes():
@@ -69,6 +69,15 @@ def test_omborga_no_time_component():
     pts, sec = score_bot_summary("omborga", "Reys 18, yuk 522m, ish 982:00, dam 6:12")
     assert pts == 36
     assert sec == 0
+
+
+def test_martekovka_five_poz_per_point():
+    assert markirovka_points_from_poz(4) == 0
+    assert markirovka_points_from_poz(5) == 1
+    assert markirovka_points_from_poz(9) == 1
+    assert markirovka_points_from_poz(10) == 2
+    assert score_bot_summary("martekovka", "Markirovka: poz 10") == (2, 0)
+    assert score_bot_summary("martekovka", "Markirovka: poz 0") == (0, 0)
 
 
 def test_faceid():
