@@ -70,17 +70,34 @@
     <div class="section-block ranking-block-wow">
       <div class="section-bar section-bar-wow">ЖАМОА РЕЙТИНГИ · БАРЧА ХОДИМЛАР</div>
       {% if gap_leader %}
-      <div class="ranking-gap-leader" role="presentation">
-        <span class="ranking-gap-flame" aria-hidden="true">🔥</span>
-        <div class="ranking-gap-body">
-          <div class="ranking-gap-label">Лидер</div>
-          <div class="ranking-gap-name">{{ gap_leader.name }}</div>
-          <div class="ranking-gap-meta">
-            <span class="ranking-gap-score {{ gap_leader.score_cls }}">{{ gap_leader.score_text }} очко</span>
-            {% if gap_leader.work_time != "00:00" %}
-            <span class="ranking-gap-time">⏱ {{ gap_leader.work_time }}</span>
+      <div class="ranking-gap-leader ranking-gap-leader--dream" role="presentation">
+        <div class="ranking-gap-glow" aria-hidden="true"></div>
+        <div class="ranking-gap-accent-row">
+          <span class="ranking-gap-flame" aria-hidden="true">🔥</span>
+          <span class="ranking-gap-crown" aria-hidden="true">👑</span>
+          <span class="ranking-gap-tag">ЛИДЕР ПЕРИОДА</span>
+        </div>
+        <div class="ranking-gap-main">
+          <div class="ranking-gap-avatar-ring">
+            {% if gap_leader.avatar_src %}
+            <img class="ranking-gap-avatar" src="{{ gap_leader.avatar_src }}" alt=""/>
+            {% else %}
+            <div class="ranking-gap-avatar ranking-gap-avatar--initials" aria-hidden="true">{{ gap_leader.initials }}</div>
             {% endif %}
-            <span class="ranking-gap-pct">{{ gap_leader.pct }}%</span>
+          </div>
+          <div class="ranking-gap-body">
+            <div class="ranking-gap-label">Лидер</div>
+            <div class="ranking-gap-name">{{ gap_leader.name }}</div>
+            <div class="ranking-gap-scoreline">
+              <span class="ranking-gap-score-big {{ gap_leader.score_cls }}">{{ gap_leader.score_text }}</span>
+              <span class="ranking-gap-score-unit">очко</span>
+            </div>
+            <div class="ranking-gap-meta">
+              <span class="ranking-gap-pct-badge">{{ gap_leader.pct }}%</span>
+              {% if gap_leader.work_time != "00:00" %}
+              <span class="ranking-gap-time">⏱ {{ gap_leader.work_time }}</span>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>
