@@ -265,7 +265,7 @@ def _hub_session_times(summary: str) -> tuple[int, int, int, int]:
 
 
 def hub_teje_bonus(poz: int, work_sec: int, pause_sec: int, norm_min: int) -> int:
-    """Mesta/Inventarizatsiya botidagi kabi tejash bonusi (poz×norm − ish − dam)."""
+    """Eski tejash bonusi (kaizen_analytics uchun saqlanadi; reyting endi faqat poz)."""
     if poz <= 0:
         return 0
     work_min = work_sec / 60.0
@@ -274,76 +274,45 @@ def hub_teje_bonus(poz: int, work_sec: int, pause_sec: int, norm_min: int) -> in
     return int(saved_min // norm_min)
 
 
+def _parse_hub_poz(summary: str) -> int:
+    sl = (summary or "").lower()
+    poz_m = re.search(r"poz\s*(\d+)", sl)
+    return int(poz_m.group(1)) if poz_m else 0
+
+
+def _poz_only_scoring(summary: str) -> tuple[int, int, int, int]:
+    """(poz, work_sec, saved_sec, points) — faqat kiritilgan pozitsiya, 1 poz = 1 ochko."""
+    poz = _parse_hub_poz(summary)
+    return poz, 0, 0, poz
+
+
 def _mesta_scoring(summary: str) -> tuple[int, int, int, int]:
-    """(poz, work_sec, saved_sec, points) — points = poz + bonus(ish/dam bo'yicha)."""
-    poz, work_sec, pause_sec, saved_sec = _hub_session_times(summary)
-    if not poz and not work_sec:
-        return 0, work_sec, 0, 0
-    if not saved_sec and poz:
-        saved_sec = max(
-            0,
-            int((poz * MESTA_NORM_MIN - work_sec / 60.0 - pause_sec / 60.0) * 60),
-        )
-    bonus_pts = hub_teje_bonus(poz, work_sec, pause_sec, MESTA_NORM_MIN)
-    return poz, work_sec, saved_sec, (poz + bonus_pts)
+    return _poz_only_scoring(summary)
 
 
 def _inventarizatsiya_scoring(summary: str) -> tuple[int, int, int, int]:
-    """(poz, work_sec, saved_sec, points) — points = poz + bonus(ish/dam bo'yicha)."""
-    poz, work_sec, pause_sec, saved_sec = _hub_session_times(summary)
-    if not poz and not work_sec:
-        return 0, work_sec, 0, 0
-    if not saved_sec and poz:
-        saved_sec = max(
-            0,
-            int((poz * INV_NORM_MIN - work_sec / 60.0 - pause_sec / 60.0) * 60),
-        )
-    bonus_pts = hub_teje_bonus(poz, work_sec, pause_sec, INV_NORM_MIN)
-    return poz, work_sec, saved_sec, (poz + bonus_pts)
+    return _poz_only_scoring(summary)
 
 
 def _prihod_scoring(summary: str) -> tuple[int, int, int, int]:
-    """(poz, work_sec, saved_sec, points) — Hisobchi Prihod, 1 poz = 3 daq."""
-    poz, work_sec, pause_sec, saved_sec = _hub_session_times(summary)
-    if not poz and not work_sec:
-        return 0, work_sec, 0, 0
-    if not saved_sec and poz:
-        saved_sec = max(
-            0,
-            int((poz * PRIHOD_NORM_MIN - work_sec / 60.0 - pause_sec / 60.0) * 60),
-        )
-    bonus_pts = hub_teje_bonus(poz, work_sec, pause_sec, PRIHOD_NORM_MIN)
-    return poz, work_sec, saved_sec, (poz + bonus_pts)
+    return _poz_only_scoring(summary)
 
 
 def _proverka_scoring(summary: str) -> tuple[int, int, int, int]:
-    """(poz, work_sec, saved_sec, points) — Hisobchi Проверка сборки, 1 poz = 2 daq."""
-    poz, work_sec, pause_sec, saved_sec = _hub_session_times(summary)
-    if not poz and not work_sec:
-        return 0, work_sec, 0, 0
-    if not saved_sec and poz:
-        saved_sec = max(
-            0,
-            int((poz * PROVERKA_NORM_MIN - work_sec / 60.0 - pause_sec / 60.0) * 60),
-        )
-    bonus_pts = hub_teje_bonus(poz, work_sec, pause_sec, PROVERKA_NORM_MIN)
-    return poz, work_sec, saved_sec, (poz + bonus_pts)
+    return _poz_only_scoring(summary)
 
 
 def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
     """
-    Ochko qoidalari (kelishilgan):
-    omborga: reys×2 + ceil(ish_daq)/2; dam=0
-    ombor: ceil(ish_daq)×1
-    yuk: ceil(ish_daq)/2
-    sklad: sanaldi×2
-    mesta: tejash÷3 (1 poz=3 daq norma; tez ishlasa ball)
-    inventarizatsiya: tejash÷2 (1 poz=2 daq norma; tez ishlasa ball)
-    prihod: tejash÷3 (1 poz=3 daq norma; Hisobchi bot)
-    proverka: tejash÷2 (1 poz=2 daq norma; Hisobchi Проверка сборки)
+    Ochko qoidalari (faceid dan tashqari — faqat pozitsiya/birlik soni):
+    omborga: reys×2 (vaqt yo'q)
+    ombor: tugagan ariza (ta)
+    yuk: poz
+    sklad: sanaldi
+    mesta/inventarizatsiya/prihod/proverka/martekovka: poz
     ishxona: ochiq shikoyat × (−40); bartaraf/rad = 0
-    faceid: ball= qiymati to'g'ridan-to'g'ri (kech/qarz/bonus yig'indisi)
-    navbatchi: ball= qiymati to'g'ridan-to'g'ri (navbatchilik hisoboti)
+    faceid: ball= (vaqt asosida, o'zgarmagan)
+    navbatchi: ball= (bot yuboradi, vaqt bonuslari satellite da olib tashlangan)
     """
     s = (summary or "").strip()
     if not s:
@@ -351,30 +320,18 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
     sl = s.lower()
     if key == "omborga":
         reys = int(re.search(r"reys\s*(\d+)", sl).group(1)) if re.search(r"reys\s*(\d+)", sl) else 0
-        ish_m = re.search(r"ish\s+([\d:]+)", sl)
-        ish = _cap_daily_work(_parse_omborga_time(ish_m.group(1)) if ish_m else 0)
-        if not reys and not ish:
+        if not reys:
             return 0, 0
-        pts = reys * 2 + (_ceil_minutes(ish) // 2 if ish else 0)
-        return pts, ish
+        return reys * 2, 0
     if key == "ombor":
-        sec = _parse_ombor_duration(sl)
-        if not sec:
-            sec = _parse_hms(s)
-        if not sec and re.search(r"(\d+)\s*son", sl):
-            sec = int(re.search(r"(\d+)\s*son", sl).group(1))
-        sec = _cap_daily_work(sec)
-        mins = _ceil_minutes(sec)
-        if not mins:
+        ta_m = re.search(r"(\d+)\s*ta", sl)
+        cnt = int(ta_m.group(1)) if ta_m else 0
+        if not cnt:
             return 0, 0
-        return mins, sec
+        return cnt, 0
     if key == "yuk":
-        sec = _parse_yuk_work_seconds(s)
-        sec = _cap_daily_work(sec)
-        mins = _ceil_minutes(sec)
-        if not mins:
-            return 0, 0
-        return mins // 2, sec
+        poz = _parse_hub_poz(s)
+        return (poz, 0) if poz else (0, 0)
     if key == "sklad":
         n = 0
         sm = re.search(r"sanaldi\s*(\d+)", sl)
@@ -386,7 +343,7 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
                 n = int(sm.group(1))
         if not n:
             return 0, 0
-        return n * 2, 0
+        return n, 0
     if key == "ishxona":
         om = re.search(r"ochiq\s*=\s*(\d+)", sl)
         if om:
@@ -416,38 +373,24 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
             return int(ball_m.group(1)), 0
         return 0, 0
     if key == "mesta":
-        poz, ish_sec, saved_sec, pts = _mesta_scoring(s)
-        if not poz and not ish_sec:
-            return 0, 0
-        return pts, ish_sec
+        _, _, _, pts = _mesta_scoring(s)
+        return (pts, 0) if pts else (0, 0)
     if key == "inventarizatsiya":
-        poz, ish_sec, saved_sec, pts = _inventarizatsiya_scoring(s)
-        if not poz and not ish_sec:
-            return 0, 0
-        return pts, ish_sec
+        _, _, _, pts = _inventarizatsiya_scoring(s)
+        return (pts, 0) if pts else (0, 0)
     if key == "prihod":
-        poz, ish_sec, saved_sec, pts = _prihod_scoring(s)
-        if not poz and not ish_sec:
-            return 0, 0
-        return pts, ish_sec
+        _, _, _, pts = _prihod_scoring(s)
+        return (pts, 0) if pts else (0, 0)
     if key == "proverka":
-        poz, ish_sec, saved_sec, pts = _proverka_scoring(s)
-        if not poz and not ish_sec:
-            return 0, 0
-        return pts, ish_sec
+        _, _, _, pts = _proverka_scoring(s)
+        return (pts, 0) if pts else (0, 0)
     if key == "martekovka":
         poz_m = re.search(r"poz\s*(\d+)", sl)
         poz = int(poz_m.group(1)) if poz_m else 0
         if not poz:
             jami_m = re.search(r"jami\s*(\d+)", sl)
             poz = int(jami_m.group(1)) if jami_m else 0
-        ish_m = re.search(r"ish\s+([\d:]+)", sl)
-        ish_sec = _parse_hms(ish_m.group(1)) if ish_m else 0
-        if not poz:
-            return 0, ish_sec
-        norm_total = poz * MARTEKOVKA_NORM_SEC
-        pts = poz if ish_sec <= norm_total else poz // 20
-        return pts, ish_sec
+        return (poz, 0) if poz else (0, 0)
     return 0, 0
 
 

@@ -28,12 +28,9 @@ from ranking_broadcast import period_days_through
 
 RULES_FOOTER = (
     "📐 <b>Ҳисоблаш қоидалари:</b>\n"
-    "Ёрдамчи — 1 бирлик = 1 очко\n"
-    "Омборга — рейс×2 + иш вақти÷2\n"
-    "Омбор — иш вақти×1 · Юк — иш вақти÷2\n"
-    "Склад — саналди×2 · Mesta — poz alohida, faqat tejash bonusi (kaizen) ochko\n"
-    "Inventarizatsiya — poz alohida, faqat tejash bonusi (kaizen) ochko\n"
-    "Ишхона — очиқ шикоят −40"
+    "Face ID — vaqt/ball (kech/qarz/bonus)\n"
+    "Qolgan botlar — faqat pozitsiya/birlik (1 = 1 ochko); omborga reys×2\n"
+    "Ишхона — очиқ шикoyat −40"
 )
 
 _MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
@@ -75,47 +72,34 @@ def explain_bot_formula(key: str, summary: str) -> tuple[int, str]:
     if key == "omborga":
         reys_m = re.search(r"reys\s*(\d+)", sl)
         reys = int(reys_m.group(1)) if reys_m else 0
-        ish_m = re.search(r"ish\s+([\d:]+)", sl)
-        ish = _parse_omborga_time(ish_m.group(1)) if ish_m else sec
-        mins = _ceil_minutes(ish)
-        half = mins // 2 if mins else 0
-        ish_lbl = fmt_duration_scoring(ish)
-        if half:
-            return pts, f"{reys}×2 + {ish_lbl}÷2 = {pts}"
-        return pts, f"{reys}×2 = {pts}"
+        return pts, f"reys {reys}×2 = {pts}"
     if key == "ombor":
-        sec = _parse_ombor_duration(sl) or sec or _parse_hms(s)
-        return pts, f"{fmt_duration_scoring(sec)}×1"
+        ta_m = re.search(r"(\d+)\s*ta", sl)
+        n = int(ta_m.group(1)) if ta_m else 0
+        return pts, f"{n} ta"
     if key == "yuk":
-        sec = _parse_hms(s)
-        if not sec:
-            sm = re.search(r"ish\s+vaqti\s+(\d+)", sl)
-            if sm:
-                sec = int(sm.group(1))
-        half = _ceil_minutes(sec) // 2 if sec else 0
-        return pts, f"{fmt_duration_scoring(sec)}÷2 = {half}"
+        poz_m = re.search(r"poz\s*(\d+)", sl)
+        n = int(poz_m.group(1)) if poz_m else 0
+        return pts, f"poz {n}"
     if key == "sklad":
         sm = re.search(r"sanaldi\s*(\d+)", sl)
         n = int(sm.group(1)) if sm else 0
-        return pts, f"{n}×2"
+        return pts, f"sanaldi {n}"
     if key == "mesta":
-        poz, work_sec, saved_sec, pts = _mesta_scoring(s)
+        poz, _, _, pts = _mesta_scoring(s)
         if not poz:
             return 0, "—"
-        bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"poz {poz}"
     if key == "inventarizatsiya":
-        poz, work_sec, saved_sec, pts = _inventarizatsiya_scoring(s)
+        poz, _, _, pts = _inventarizatsiya_scoring(s)
         if not poz:
             return 0, "—"
-        bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"poz {poz}"
     if key == "prihod":
-        poz, work_sec, saved_sec, pts = _prihod_scoring(s)
+        poz, _, _, pts = _prihod_scoring(s)
         if not poz:
             return 0, "—"
-        bonus = max(0, pts - poz)
-        return pts, f"{poz} poz + bonus {bonus} = {pts}"
+        return pts, f"poz {poz}"
     if key == "ishxona":
         om = re.search(r"ochiq\s*=\s*(\d+)", sl)
         if om:

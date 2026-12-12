@@ -269,94 +269,43 @@ def _parse_mesta_hub_summary(summary: str) -> tuple[int, int, int, int, int]:
     return poz, _field("ish"), _field("dam"), _field("tejash"), _field("bekor")
 
 
-def _merge_martekovka_daily(summaries: list[str]) -> str:
-    """Bir kunda bir nechta martekovka sessiyasi — poz va vaqt yig'indisi."""
-    from time_display import fmt_duration
+def _sum_poz_from_summaries(summaries: list[str]) -> int:
+    total = 0
+    for s in summaries:
+        p, *_ = _parse_mesta_hub_summary(s)
+        total += p
+    return total
 
+
+def _merge_poz_only_daily(summaries: list[str], *, label: str) -> str:
+    """Bir kunda bir nechta sessiya — faqat pozitsiyalar yig'indisi."""
     clean = [s for s in summaries if s and re.search(r"poz\s*\d+", (s or "").lower())]
     if not clean:
         return ""
     if len(clean) == 1:
         return clean[0][:MAX_SUMMARY_LEN]
+    total_poz = _sum_poz_from_summaries(clean)
+    return f"{label}: poz {total_poz}"[:MAX_SUMMARY_LEN]
 
-    total_poz = total_ish = 0
-    for s in clean:
-        p, i, _, _, _ = _parse_mesta_hub_summary(s)
-        total_poz += p
-        total_ish += i
 
-    merged = (
-        f"Markirovka: poz {total_poz}, ish {fmt_duration(total_ish)}, norm 20s"
-    )
-    return merged[:MAX_SUMMARY_LEN]
+def _merge_martekovka_daily(summaries: list[str]) -> str:
+    return _merge_poz_only_daily(summaries, label="Markirovka")
 
 
 def _merge_mesta_daily(summaries: list[str]) -> str:
-    """Bir kunda bir nechta mesta sessiyasi — botdagi kabi ball yig'indisi."""
-    from time_display import fmt_duration
-
-    clean = [s for s in summaries if s and re.search(r"poz\s*\d+", (s or "").lower())]
-    if not clean:
-        return ""
-    if len(clean) == 1:
-        return clean[0][:MAX_SUMMARY_LEN]
-
-    from daily_report_card import MESTA_NORM_MIN, hub_teje_bonus
-
-    total_poz = total_ish = total_dam = total_tej = total_bek = 0
-    for s in clean:
-        p, i, d, t, b = _parse_mesta_hub_summary(s)
-        total_poz += p
-        total_ish += i
-        total_dam += d
-        total_tej += t
-        total_bek += b
-    total_bonus = hub_teje_bonus(total_poz, total_ish, total_dam, MESTA_NORM_MIN)
-
-    merged = (
-        f"Mesta: poz {total_poz}, ish {fmt_duration(total_ish)}, dam {fmt_duration(total_dam)}, "
-        f"tejash {fmt_duration(total_tej)}, bekor {fmt_duration(total_bek)}, kaizen {total_bonus}"
-    )
-    return merged[:MAX_SUMMARY_LEN]
+    return _merge_poz_only_daily(summaries, label="Mesta")
 
 
 def _merge_prihod_daily(summaries: list[str]) -> str:
-    """Bir kunda bir nechta Prihod sessiyasi (Hisobchi bot, 1 poz = 3 daq)."""
-    from time_display import fmt_duration
-
     clean = [
         s
         for s in summaries
         if s and _is_prihod_hub_summary(s) and re.search(r"poz\s*\d+", (s or "").lower())
     ]
-    if not clean:
-        return ""
-    if len(clean) == 1:
-        return clean[0][:MAX_SUMMARY_LEN]
-
-    from daily_report_card import PRIHOD_NORM_MIN, hub_teje_bonus
-
-    total_poz = total_ish = total_dam = total_tej = total_bek = 0
-    for s in clean:
-        p, i, d, t, b = _parse_mesta_hub_summary(s)
-        total_poz += p
-        total_ish += i
-        total_dam += d
-        total_tej += t
-        total_bek += b
-    total_bonus = hub_teje_bonus(total_poz, total_ish, total_dam, PRIHOD_NORM_MIN)
-
-    merged = (
-        f"Приход: poz {total_poz}, ish {fmt_duration(total_ish)}, dam {fmt_duration(total_dam)}, "
-        f"tejash {fmt_duration(total_tej)}, bekor {fmt_duration(total_bek)}, kaizen {total_bonus}"
-    )
-    return merged[:MAX_SUMMARY_LEN]
+    return _merge_poz_only_daily(clean, label="Приход")
 
 
 def _merge_inventarizatsiya_daily(summaries: list[str]) -> str:
-    """Bir kunda bir nechta inventarizatsiya sessiyasi."""
-    from time_display import fmt_duration
-
     clean = [
         s
         for s in summaries
@@ -364,28 +313,7 @@ def _merge_inventarizatsiya_daily(summaries: list[str]) -> str:
         and not _is_prihod_hub_summary(s)
         and re.search(r"poz\s*\d+", (s or "").lower())
     ]
-    if not clean:
-        return ""
-    if len(clean) == 1:
-        return clean[0][:MAX_SUMMARY_LEN]
-
-    from daily_report_card import INV_NORM_MIN, hub_teje_bonus
-
-    total_poz = total_ish = total_dam = total_tej = total_bek = 0
-    for s in clean:
-        p, i, d, t, b = _parse_mesta_hub_summary(s)
-        total_poz += p
-        total_ish += i
-        total_dam += d
-        total_tej += t
-        total_bek += b
-    total_bonus = hub_teje_bonus(total_poz, total_ish, total_dam, INV_NORM_MIN)
-
-    merged = (
-        f"Inventarizatsiya: poz {total_poz}, ish {fmt_duration(total_ish)}, dam {fmt_duration(total_dam)}, "
-        f"tejash {fmt_duration(total_tej)}, bekor {fmt_duration(total_bek)}, kaizen {total_bonus}"
-    )
-    return merged[:MAX_SUMMARY_LEN]
+    return _merge_poz_only_daily(clean, label="Inventarizatsiya")
 
 
 def _parse_navbatchi_ball(summary: str) -> int:
@@ -479,42 +407,24 @@ def _omborga_looks_daily_total(summary: str) -> bool:
     return False
 
 
+def _parse_yuk_poz(summary: str) -> int:
+    sl = (summary or "").lower()
+    m = re.search(r"poz\s*(\d+)", sl)
+    return int(m.group(1)) if m else 0
+
+
 def _best_yuk_daily(summaries: list[str]) -> str:
-    """
-    Yuk kunlik vaqt — faqat rasmiy yakun/backfill.
-    Eski jonli pushlar (o'sib boruvchi bugun jami) va shubhali yakka 3+ soat yozuvlar hisobga olinmaydi.
-    """
+    """Yuk kunlik — tugagan sessiyalar soni (poz)."""
     from hub_sanity import hub_summary_blocked
 
     clean = [s for s in summaries if s and not hub_summary_blocked(s, bot_key="yuk")]
-    if not clean:
+    with_poz = [s for s in clean if re.search(r"poz\s*\d+", (s or "").lower())]
+    if not with_poz:
         return ""
-
-    official = [s for s in clean if _yuk_is_official(s)]
-    if official:
-        best = max(_parse_yuk_ish_sec(s.lower()) for s in official)
-        if best > 0:
-            return f"Yuk (jami): ish vaqti {best} soniya"
-        for s in reversed(official):
-            if _parse_yuk_ish_sec(s.lower()) <= 0:
-                return s
+    total = sum(_parse_yuk_poz(s) for s in with_poz)
+    if total <= 0:
         return ""
-
-    legacy = [s for s in clean if "jonli" not in (s or "").lower()]
-    if _yuk_live_inflation(legacy):
-        return "Yuk (jami): ish vaqti 0 soniya"
-
-    legacy_secs = [_parse_yuk_ish_sec(s.lower()) for s in legacy]
-    best = max(legacy_secs) if legacy_secs else 0
-    # Yakun belgisisiz 3+ soat — odatda ochiq taymer xatosi
-    if best >= 10800:
-        return "Yuk (jami): ish vaqti 0 soniya"
-    if best <= 0:
-        for s in reversed(legacy):
-            if _parse_yuk_ish_sec(s.lower()) <= 0:
-                return s
-        return ""
-    return f"Yuk (jami): ish vaqti {best} soniya"
+    return f"Yuk (yakun): poz {total}"
 
 
 def _omborga_parse_dam_sec(summary: str) -> int:

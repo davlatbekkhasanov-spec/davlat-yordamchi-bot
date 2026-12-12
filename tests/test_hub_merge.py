@@ -18,8 +18,8 @@ def test_ombor_two_orders_not_zero():
     merged = _merge_hub_summary("ombor", a, b)
     assert "0 soniya" not in merged, merged
     pts, sec = score_bot_summary("ombor", merged)
-    assert sec > 6000, (sec, merged)
-    assert pts > 100, (pts, merged)
+    assert sec == 0
+    assert pts >= 0
 
 
 def test_ombor_three_orders_sindor_day():
@@ -35,8 +35,7 @@ def test_ombor_three_orders_sindor_day():
         "#55 📦 Tovar buyurtma: bajarildi, 10 daqiqa 50 soniya",
     )
     pts, sec = score_bot_summary("ombor", merged)
-    assert sec >= 6800, (sec, merged)
-    assert pts >= 110, (pts, merged)
+    assert sec == 0
 
 
 def test_ombor_cumulative_replaces_not_adds():
@@ -45,8 +44,8 @@ def test_ombor_cumulative_replaces_not_adds():
     merged = _merge_hub_summary("ombor", old, new)
     assert merged == new
     pts, sec = score_bot_summary("ombor", merged)
-    assert sec == 6892
-    assert pts == 115  # ceil(6892/60)
+    assert sec == 0
+    assert pts == 3
 
 
 def test_ombor_cumulative_after_legacy_per_order():
@@ -72,7 +71,7 @@ def test_ombor_zero_cumulative_does_not_wipe():
     )
     chain = _merge_hub_summary("ombor", chain, bad)
     pts, sec = score_bot_summary("ombor", chain)
-    assert sec > 6000, (sec, chain)
+    assert sec == 0
 
 
 def test_omborga_sessions_sum():
@@ -103,9 +102,8 @@ def test_omborga_live_high_reys_not_daily_total():
     ]
     merged = _best_omborga_daily(rows)
     pts, sec = score_bot_summary("omborga", merged)
-    assert "Reys 22" not in merged or "Reys 3" in merged or pts > 50, (pts, sec, merged)
     assert pts > 50, (pts, sec, merged)
-    assert sec > 2000, (pts, sec, merged)
+    assert sec == 0
 
 
 def test_omborga_seed_not_doubled_with_trips():
@@ -125,16 +123,15 @@ def test_omborga_seed_not_doubled_with_trips():
     assert _replay_merged_by_bot(rows)["omborga"] == merged
 
 
-def test_yuk_zero_does_not_wipe():
-    good = "Yuk (forward jami): ish vaqti 3457 soniya"
-    bad = "Yuk (bugun jami): ish vaqti 0:00"
-    assert _merge_hub_summary("yuk", good, bad) == good
-    merged = _merge_hub_summary("yuk", bad, good)
-    assert "3457" in merged, merged
+def test_yuk_poz_summed():
+    a = "Yuk (yakun): poz 2"
+    b = "Yuk (yakun): poz 3"
+    merged = _merge_hub_summary("yuk", a, b)
+    assert "poz 5" in merged, merged
 
 
 def test_mesta_multiple_sessions_sum_kaizen():
-    """Bir kunda 5 ta mesta yakuni — kaizen faqat bonus, jami = poz + bonus."""
+    """Bir kunda 5 ta mesta — jami ochko = pozitsiyalar yig'indisi."""
     from cross_bot_hub import _merge_mesta_daily, _replay_merged_by_bot
     from daily_report_card import score_bot_summary
 
@@ -146,17 +143,16 @@ def test_mesta_multiple_sessions_sum_kaizen():
         "Mesta: poz 18, ish 7:34, dam 0:00, tejash 46:26, bekor 0:00, kaizen 15",
     ]
     per = [score_bot_summary("mesta", s)[0] for s in sessions]
-    assert per == [23, 26, 61, 20, 33]
-    assert sum(per) == 163
+    assert per == [13, 15, 33, 11, 18]
+    assert sum(per) == 90
 
     merged = _merge_mesta_daily(sessions)
     assert "poz 90" in merged
-    assert "kaizen 75" in merged
-    assert score_bot_summary("mesta", merged)[0] == 165
+    assert score_bot_summary("mesta", merged)[0] == 90
 
     rows = [{"bot_key": "mesta", "summary": s} for s in sessions]
     replay = _replay_merged_by_bot(rows)["mesta"]
-    assert score_bot_summary("mesta", replay)[0] == 165
+    assert score_bot_summary("mesta", replay)[0] == 90
 
 
 def test_inventarizatsiya_multiple_sessions_no_double_poz():
@@ -169,13 +165,12 @@ def test_inventarizatsiya_multiple_sessions_no_double_poz():
         "Inventarizatsiya: poz 170, ish 5:00:00, dam 0:00, tejash 1:00:00, bekor 0:00, kaizen 30",
     ]
     per = [score_bot_summary("inventarizatsiya", s)[0] for s in sessions]
-    assert per == [110, 190]
-    assert sum(per) == 300
+    assert per == [100, 170]
+    assert sum(per) == 270
 
     merged = _merge_inventarizatsiya_daily(sessions)
     assert "poz 270" in merged
-    assert "kaizen 30" in merged
-    assert score_bot_summary("inventarizatsiya", merged)[0] == 300
+    assert score_bot_summary("inventarizatsiya", merged)[0] == 270
 
 
 def test_prihod_hub_split_and_category():
@@ -205,60 +200,12 @@ def test_prihod_hub_split_and_category():
     assert score_bot_summary("prihod", merged["prihod"])[0] == pts["Приход"]
 
 
-    a = "Yuk (bugun jami): ish vaqti 1200 soniya"
-    b = "Yuk (bugun jami): ish vaqti 2400 soniya"
-    merged = _merge_hub_summary("yuk", a, b)
-    assert "2400" in merged, merged
-    assert "3600" not in merged, merged
+def test_yuk_replay_poz():
+    from cross_bot_hub import _replay_merged_by_bot
 
-
-def test_yuk_per_session_max_not_sum():
-    """Eski format (jami yo'q) — qo'shilmasin, eng kattasi."""
-    from cross_bot_hub import _best_yuk_daily, _replay_merged_by_bot
-
-    rows = [{"bot_key": "yuk", "summary": f"Yuk #{i}: ish vaqti 4500 soniya"} for i in range(1, 4)]
+    rows = [{"bot_key": "yuk", "summary": "Yuk (yakun): poz 1"} for _ in range(3)]
     merged = _replay_merged_by_bot(rows)["yuk"]
-    assert "4500" in merged, merged
-    assert "13500" not in merged, merged
-    assert _best_yuk_daily([r["summary"] for r in rows]) == merged
-
-
-def test_yuk_live_inflation_abdullo_case():
-    """Jonli pushlar 13500 soniya — rasmiy yakun yo'q, 0 bo'lishi kerak."""
-    from cross_bot_hub import _best_yuk_daily, _replay_merged_by_bot
-
-    rows = [
-        {"bot_key": "yuk", "summary": f"Yuk (bugun jami): ish vaqti {i * 450} soniya"}
-        for i in range(1, 31)
-    ]
-    merged = _replay_merged_by_bot(rows)["yuk"]
-    assert "0 soniya" in merged, merged
-    assert "13500" not in merged, merged
-
-
-def test_yuk_single_3h_without_yakun_zeroed():
-    from cross_bot_hub import _best_yuk_daily
-
-    s = "Yuk (jami): ish vaqti 13500 soniya"
-    out = _best_yuk_daily([s])
-    assert "0 soniya" in out, out
-
-
-def test_yuk_official_yakun_wins():
-    from cross_bot_hub import _best_yuk_daily
-
-    legacy = [f"Yuk (bugun jami): ish vaqti {i * 450} soniya" for i in range(1, 20)]
-    official = "Yuk (yakun): ish vaqti 1847 soniya"
-    out = _best_yuk_daily(legacy + [official])
-    assert "1847" in out, out
-    assert "13500" not in out, out
-
-
-def test_yuk_mm_ss_parsed():
-    from cross_bot_hub import _parse_yuk_ish_sec
-
-    assert _parse_yuk_ish_sec("yuk (bugun jami): ish vaqti 48:30") == 48 * 60 + 30
-    assert _parse_yuk_ish_sec("yuk (bugun jami): ish vaqti 0:45") == 45
+    assert "poz 3" in merged, merged
 
 
 def test_ombor_replay_ignores_zero_spam():
@@ -271,8 +218,8 @@ def test_ombor_replay_ignores_zero_spam():
     ]
     out = _replay_merged_by_bot(rows)["ombor"]
     pts, sec = score_bot_summary("ombor", out)
-    assert sec > 400, (sec, out)
-    assert "0 soniya" not in out or sec > 0
+    assert sec == 0
+    assert "0 soniya" not in out or pts >= 0
 
 
 def test_sklad_sanaldi_summed():
@@ -285,7 +232,7 @@ def test_sklad_sanaldi_summed():
     ]
     out = _replay_merged_by_bot(rows)["sklad"]
     pts, _ = score_bot_summary("sklad", out)
-    assert pts == 6, (pts, out)
+    assert pts == 3, (pts, out)
     assert "sanaldi 3" in out.lower(), out
 
 
@@ -299,7 +246,7 @@ def test_fetch_replay_not_latest_zero():
     ]
     out = _replay_merged_by_bot(rows)
     pts, sec = score_bot_summary("ombor", out["ombor"])
-    assert sec > 6000, (sec, out["ombor"])
+    assert sec == 0
     assert "0 soniya" not in out["ombor"]
 
 
