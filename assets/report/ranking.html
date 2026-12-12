@@ -108,9 +108,6 @@
       {% endif %}
       <div class="leaderboard">
         {% for row in leaders %}
-        {% if row.rank == 4 %}
-        <div class="zone-header zone-rest">ОСТАЛЬНАЯ КОМАНДА</div>
-        {% endif %}
         <div class="rank-card rank-tier-{{ row.tier }}{% if row.zero %} is-zero{% endif %}">
           <div class="rank-pos">
             <span class="rank-medal">{{ row.medal }}</span>
