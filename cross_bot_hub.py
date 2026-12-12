@@ -369,6 +369,9 @@ def _merge_hub_summary(bot_key: str, old: str, new: str) -> str:
             return old if (os_ > 0 or oc > 0) else new
         return f"Ombor (jami): {total_c} ta, ish vaqti {total_s} soniya"
     if key == "yuk":
+        merged = _best_yuk_daily([old, new])
+        if merged:
+            return merged[:MAX_SUMMARY_LEN]
         oc, os_ = _parse_count_sec(old, key)
         nc, ns = _parse_count_sec(new, key)
         best = max(os_, ns)
