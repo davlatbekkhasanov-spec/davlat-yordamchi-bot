@@ -97,6 +97,63 @@ def startup_sqlite_backup(db_path: str, backup_dir: str | None = None) -> str | 
         return None
 
 
+def heal_sqlite_if_needed(db_path: str) -> bool:
+    """WAL aralashuvi / buzilgan DB: wal-shm o'chirish, zaxira yoki emergency nusxa."""
+    import sqlite3
+
+    path = os.path.abspath(db_path)
+    ensure_data_dir(path)
+
+    for suffix in ("-wal", "-shm"):
+        try:
+            os.remove(path + suffix)
+        except OSError:
+            pass
+
+    def _integrity_ok(target: str) -> bool:
+        try:
+            con = sqlite3.connect(target)
+            ok = con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            con.close()
+            return ok
+        except sqlite3.DatabaseError:
+            return False
+
+    if os.path.isfile(path) and _integrity_ok(path):
+        return True
+
+    backup_dir = os.path.join(os.path.dirname(path), "backups")
+    candidates: list[str] = []
+    if os.path.isdir(backup_dir):
+        for name in sorted(os.listdir(backup_dir), reverse=True):
+            if name.endswith(".db") and (
+                name.startswith("startup_") or name.startswith("data.db.")
+            ):
+                candidates.append(os.path.join(backup_dir, name))
+
+    app_root = os.path.dirname(os.path.abspath(__file__))
+    candidates.append(os.path.join(app_root, "assets", "emergency", "data.db"))
+
+    for src in candidates:
+        if not os.path.isfile(src) or os.path.abspath(src) == path:
+            continue
+        if not _integrity_ok(src):
+            continue
+        try:
+            shutil.copy2(src, path)
+            for suffix in ("-wal", "-shm"):
+                try:
+                    os.remove(path + suffix)
+                except OSError:
+                    pass
+            log.warning("DB heal: tiklandi — %s", src)
+            return _integrity_ok(path)
+        except OSError as exc:
+            log.warning("DB heal xato %s: %s", src, exc)
+    log.critical("DB heal: tiklash manbasi topilmadi — %s", path)
+    return False
+
+
 def bootstrap_persistence(
     db_path: str,
     *,
@@ -105,6 +162,7 @@ def bootstrap_persistence(
     """Ishga tushishda: papka, migratsiya, zaxira, volume ogohlantirish."""
     path = os.path.abspath(db_path)
     ensure_data_dir(path)
+    heal_sqlite_if_needed(path)
     migrated_from = migrate_legacy_db(path, *legacy_names)
     backup_file = startup_sqlite_backup(path)
     volume = has_railway_volume()
