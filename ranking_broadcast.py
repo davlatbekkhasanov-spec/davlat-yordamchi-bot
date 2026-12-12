@@ -7,7 +7,15 @@ from typing import Awaitable, Callable
 
 from dataclasses import dataclass
 
-from daily_report_card import BOT_ORDER, LeaderRow, score_bot_summary, _fmt_clock
+import re
+
+from daily_report_card import (
+    BOT_ORDER,
+    HUB_CATEGORY_BOT_KEYS,
+    LeaderRow,
+    score_bot_summary,
+    _fmt_clock,
+)
 from cross_bot_hub import fetch_merged_latest_by_bot
 from employee_tg_map import employee_name_variants, tg_ids_for_employee
 from ranking_adjustments import period_adjustment_net
@@ -74,16 +82,42 @@ def period_days_through(period: str, ref: date) -> list[str]:
     return out
 
 
-async def _bot_points_in_period(tg_ids: set[int], days: list[str]) -> tuple[int, int]:
+def _martekovka_poz(summary: str) -> int:
+    sl = (summary or "").lower()
+    poz_m = re.search(r"poz\s*(\d+)", sl)
+    if poz_m:
+        return int(poz_m.group(1))
+    jami_m = re.search(r"jami\s*(\d+)", sl)
+    return int(jami_m.group(1)) if jami_m else 0
+
+
+async def _bot_points_in_period(
+    tg_ids: set[int],
+    days: list[str],
+    *,
+    ref_date: date | None = None,
+) -> tuple[int, int]:
+    """Satellite bot ballari. Hub kategoriyalar reports da; martekovka — tarixiy duplicate."""
+    today_iso = ref_date.isoformat() if ref_date else None
     bot_pts = 0
     work_sec = 0
     for day_iso in days:
         ev = await fetch_merged_latest_by_bot(tg_ids, day_iso)
         for key in BOT_ORDER:
-            if key in ev:
-                sc, ws = score_bot_summary(key, ev[key])
-                bot_pts += sc
-                work_sec += ws
+            if key not in ev:
+                continue
+            if key in HUB_CATEGORY_BOT_KEYS:
+                # Bugun: faqat reports (5 poz = 1). O'tgan kunlar: eski reyting (1:1 poz bot qatlami).
+                if key == "martekovka":
+                    if today_iso and day_iso == today_iso:
+                        continue
+                    poz = _martekovka_poz(ev[key])
+                    if poz > 0:
+                        bot_pts += poz
+                continue
+            sc, ws = score_bot_summary(key, ev[key])
+            bot_pts += sc
+            work_sec += ws
     return bot_pts, work_sec
 
 
@@ -108,7 +142,7 @@ async def build_team_rankings(
         work_sec = 0
         tg_set = tg_ids_for_employee(emp, employee_tg_map=employee_tg_map)
         if tg_set and days:
-            bot_pts, work_sec = await _bot_points_in_period(tg_set, days)
+            bot_pts, work_sec = await _bot_points_in_period(tg_set, days, ref_date=ref_date)
         adj_pts = 0
         if db_fetchone is not None:
             adj_pts = await period_adjustment_net(db_fetchone, period, emp)
