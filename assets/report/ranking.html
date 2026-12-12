@@ -107,7 +107,7 @@
       </div>
       {% endif %}
       <div class="leaderboard">
-        <div class="zone-header zone-green">ЗЕЛЁНАЯ ЗОНА · ТОП-3</div>
+        <div class="zone-header zone-green">ЗЕЛЁНАЯ ЗОНА</div>
         {% for row in leaders %}
         {% if row.rank == 4 %}
         <div class="zone-header zone-rest">ОСТАЛЬНАЯ КОМАНДА</div>
@@ -117,7 +117,12 @@
             <span class="rank-medal">{{ row.medal }}</span>
           </div>
           <div class="rank-info">
-            <div class="rank-name">{{ row.name }}</div>
+            <div class="rank-name-row">
+              <div class="rank-name">{{ row.name }}</div>
+              {% if row.chip %}
+              <span class="rank-chip rank-chip-{{ row.chip_tone }}">{{ row.chip }}</span>
+              {% endif %}
+            </div>
             <div class="rank-meta">
               <span class="rank-score {{ row.score_cls }}">{{ row.score_text }} очков</span>
               {% if row.work_time != "00:00" %}
@@ -135,15 +140,18 @@
         </div>
         {% endfor %}
         {% if bottom_leaders %}
-        <div class="zone-header zone-red">НЕУДАЧНИКИ</div>
-        <div class="zone-sub zone-sub-red">Низкие показатели — {{ bottom_leaders[0].rank }}–{{ bottom_leaders[-1].rank }} места</div>
         {% for row in bottom_leaders %}
         <div class="rank-card rank-tier-{{ row.tier }}{% if row.zero %} is-zero{% endif %}">
           <div class="rank-pos">
             <span class="rank-medal rank-medal-red">{{ row.medal }}</span>
           </div>
           <div class="rank-info">
-            <div class="rank-name">{{ row.name }}</div>
+            <div class="rank-name-row">
+              <div class="rank-name">{{ row.name }}</div>
+              {% if row.chip %}
+              <span class="rank-chip rank-chip-{{ row.chip_tone }}">{{ row.chip }}</span>
+              {% endif %}
+            </div>
             <div class="rank-meta">
               <span class="rank-score rank-score-red {{ row.score_cls }}">{{ row.score_text }} очков</span>
               {% if row.work_time != "00:00" %}

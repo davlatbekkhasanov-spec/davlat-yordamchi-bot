@@ -1,4 +1,4 @@
-"""Oxirgi 3 o‘rin — НЕУДАЧНИКИ qizil zona."""
+"""Oxirgi 3 o‘rin — qizil zona, chip ism yonida."""
 
 from datetime import date
 
@@ -17,6 +17,7 @@ def test_split_bottom_three():
     assert len(bottom) == 3
     assert [b["rank"] for b in bottom] == [6, 7, 8]
     assert all(b["tier"] == "red-bottom" for b in bottom)
+    assert all(b["chip"] == "НЕУДАЧНИК" for b in bottom)
 
 
 def test_split_skipped_when_few_rows():
@@ -26,15 +27,14 @@ def test_split_skipped_when_few_rows():
     assert bottom == []
 
 
-def test_html_neudachniki_zone():
+def test_html_bottom_chip_not_big_header():
     leaders = [_row(i, f"Emp{i}", 9000 - i * 500) for i in range(1, 9)]
     html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=8)
-    assert "НЕУДАЧНИКИ" in html
     assert "rank-tier-red-bottom" in html
-    assert "Низкие показатели" in html
-    assert "6–8 места" in html
-    assert "Рейтинг команды" in html
-    assert "очков" in html
+    assert html.count("НЕУДАЧНИК") == 3
+    assert "НЕУДАЧНИКИ" not in html
+    assert "Низкие показатели" not in html
+    assert "zone-header zone-red" not in html
+    assert '<div class="zone-sub' not in html
     assert "Emp6" in html and "Emp8" in html
-    # Asosiy ro‘yxatda 6–8 qayta chiqmasin (faqat qizil blokda)
     assert html.count("Emp6") == 1

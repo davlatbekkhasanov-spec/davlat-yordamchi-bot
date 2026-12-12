@@ -1,4 +1,4 @@
-"""Reyting PNG — barcha UI matnlar rus tilida."""
+"""Reyting PNG — rus UI (SNBS-19) va name chip."""
 
 from datetime import date
 
@@ -12,8 +12,8 @@ def _row(rank: int, name: str, score: int) -> LeaderRow:
 
 
 def test_ranking_html_russian_labels():
-    leaders = [_row(i, f"E{i}", 1000 - i * 10) for i in range(1, 6)]
-    html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=5)
+    leaders = [_row(i, f"E{i}", 1000 - i * 10) for i in range(1, 9)]
+    html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=8)
     assert "Жамоа" not in html
     assert "нафар" not in html
     assert "ҚОЛГАН" not in html
@@ -21,10 +21,13 @@ def test_ranking_html_russian_labels():
     assert "рейтинг tizimi" not in html.lower()
     assert "Рейтинг команды" in html
     assert "ЗЕЛЁНАЯ ЗОНА" in html
+    assert "ТОП-3" not in html
     assert "ОСТАЛЬНАЯ КОМАНДА" in html
     assert "Всего очков" in html
     assert "Активные сотрудники" in html
     assert " очко</" not in html and " очко " not in html
+    assert "ТОП 1" in html and "ТОП 2" in html and "ТОП 3" in html
+    assert "rank-chip-green-1" in html
 
 
 def test_format_ranking_lines_russian():
