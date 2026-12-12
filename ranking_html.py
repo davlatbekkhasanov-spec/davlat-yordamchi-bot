@@ -13,8 +13,20 @@ from report_html import _css_text, _env, _logo_b64
 _MEDALS = {1: "1", 2: "2", 3: "3"}
 _TIERS = {1: "green-1", 2: "green-2", 3: "green-3"}
 _TOP_CHIPS = {1: "ТОП 1", 2: "ТОП 2", 3: "ТОП 3"}
+_FIGHTER_CHIP = "БОРЦЫ"
+_FIGHTER_RANKS = frozenset({4, 5})
 _BOTTOM_CHIP = "НЕУДАЧНИК"
 BOTTOM_ZONE_SIZE = 3
+
+
+def _row_display_fields(rank: int) -> tuple[str, str | None, str | None]:
+    """tier, chip, chip_tone uchun display rank."""
+    if rank in _TOP_CHIPS:
+        tier = _TIERS[rank]
+        return tier, _TOP_CHIPS[rank], tier
+    if rank in _FIGHTER_RANKS:
+        return "yellow-mid", _FIGHTER_CHIP, "yellow"
+    return "default", None, None
 
 
 def split_ranking_bottom_zone(
@@ -54,11 +66,12 @@ def build_ranking_html(
     rows = []
     for row in display_rows:
         pts = fmt_points(row.score)
+        tier, chip, chip_tone = _row_display_fields(row.rank)
         rows.append(
             {
                 "rank": row.rank,
                 "medal": _MEDALS.get(row.rank, str(row.rank)),
-                "tier": _TIERS.get(row.rank, "default"),
+                "tier": tier,
                 "name": row.name,
                 "score": row.score,
                 "score_text": pts["text"],
@@ -66,8 +79,8 @@ def build_ranking_html(
                 "work_time": row.work_time or "00:00",
                 "pct": row.pct,
                 "zero": row.score <= 0,
-                "chip": _TOP_CHIPS.get(row.rank),
-                "chip_tone": _TIERS.get(row.rank) if row.rank in _TOP_CHIPS else None,
+                "chip": chip,
+                "chip_tone": chip_tone,
             }
         )
 

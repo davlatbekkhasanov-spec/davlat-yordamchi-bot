@@ -20,7 +20,7 @@ def test_ranking_html_russian_labels():
     assert "ЯШИЛ" not in html
     assert "рейтинг tizimi" not in html.lower()
     assert "Рейтинг команды" in html
-    assert "ЗЕЛЁНАЯ ЗОНА" in html
+    assert '<div class="zone-header zone-green">' not in html
     assert "ТОП-3" not in html
     assert "ОСТАЛЬНАЯ КОМАНДА" in html
     assert "Всего очков" in html

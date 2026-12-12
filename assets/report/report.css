@@ -1143,6 +1143,52 @@ body {
   font-weight: 800;
 }
 
+.rank-card.rank-tier-yellow-mid {
+  border-color: #f59e0b;
+  border-left: 5px solid #d97706;
+  box-shadow: 0 8px 22px rgba(245, 158, 11, 0.2);
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 45%, #fef3c7 100%);
+}
+
+.rank-card.rank-tier-yellow-mid .rank-medal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 20px;
+  font-weight: 900;
+  color: #78350f;
+  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.32);
+}
+
+.rank-score-yellow {
+  color: #b45309 !important;
+}
+
+.holo-track-yellow {
+  background: rgba(253, 230, 138, 0.7);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+}
+
+.holo-fill-yellow {
+  background: linear-gradient(90deg, #fde047, #f59e0b, #d97706) !important;
+}
+
+.holo-pct-yellow {
+  color: #92400e;
+  font-weight: 800;
+}
+
+.rank-chip-yellow {
+  color: #92400e;
+  background: linear-gradient(135deg, #fffbeb, #fde68a);
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.2);
+}
+
 .rank-card {
   display: grid;
   grid-template-columns: 64px minmax(260px, 1fr) minmax(320px, 420px) 72px;

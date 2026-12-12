@@ -107,7 +107,6 @@
       </div>
       {% endif %}
       <div class="leaderboard">
-        <div class="zone-header zone-green">ЗЕЛЁНАЯ ЗОНА</div>
         {% for row in leaders %}
         {% if row.rank == 4 %}
         <div class="zone-header zone-rest">ОСТАЛЬНАЯ КОМАНДА</div>
@@ -124,19 +123,19 @@
               {% endif %}
             </div>
             <div class="rank-meta">
-              <span class="rank-score {{ row.score_cls }}">{{ row.score_text }} очков</span>
+              <span class="rank-score{% if row.tier == 'yellow-mid' %} rank-score-yellow{% endif %} {{ row.score_cls }}">{{ row.score_text }} очков</span>
               {% if row.work_time != "00:00" %}
               <span class="rank-time">⏱ {{ row.work_time }}</span>
               {% endif %}
             </div>
           </div>
           <div class="rank-holo">
-            <div class="holo-track">
-              <div class="holo-fill" style="width: {{ row.pct if row.pct > 0 else 2 }}%;"></div>
+            <div class="holo-track{% if row.tier == 'yellow-mid' %} holo-track-yellow{% endif %}">
+              <div class="holo-fill{% if row.tier == 'yellow-mid' %} holo-fill-yellow{% endif %}" style="width: {{ row.pct if row.pct > 0 else 2 }}%;"></div>
               <div class="holo-shine"></div>
             </div>
           </div>
-          <div class="rank-pct holo-pct">{{ row.pct }}%</div>
+          <div class="rank-pct holo-pct{% if row.tier == 'yellow-mid' %} holo-pct-yellow{% endif %}">{{ row.pct }}%</div>
         </div>
         {% endfor %}
         {% if bottom_leaders %}
