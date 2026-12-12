@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Awaitable, Callable
 
+from dataclasses import dataclass
+
 from daily_report_card import BOT_ORDER, LeaderRow, score_bot_summary, _fmt_clock
 from cross_bot_hub import fetch_merged_latest_by_bot
 from employee_tg_map import employee_name_variants, tg_ids_for_employee
@@ -132,6 +134,39 @@ async def build_team_rankings(
 
 _MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
+# 1-o‘rin va 2-o‘rin farqi shundan katta bo‘lsa — lider alohida blokda
+LEADER_SCORE_GAP = 2000
+
+
+@dataclass(frozen=True)
+class RankingLayout:
+    """PNG/matn chiqish: ixtiyoriy ajratilgan lider + raqamli ro‘yxat."""
+
+    gap_leader: LeaderRow | None
+    list_rows: list[LeaderRow]
+
+
+def apply_leader_gap_layout(leaders: list[LeaderRow]) -> RankingLayout:
+    if (
+        len(leaders) >= 2
+        and leaders[0].score > 0
+        and leaders[0].score - leaders[1].score > LEADER_SCORE_GAP
+    ):
+        gap = leaders[0]
+        rest: list[LeaderRow] = []
+        for i, row in enumerate(leaders[1:], start=1):
+            rest.append(
+                LeaderRow(
+                    rank=i,
+                    name=row.name,
+                    score=row.score,
+                    work_time=row.work_time,
+                    pct=row.pct,
+                )
+            )
+        return RankingLayout(gap_leader=gap, list_rows=rest)
+    return RankingLayout(gap_leader=None, list_rows=list(leaders))
+
 
 def format_ranking_lines(
     period: str,
@@ -139,9 +174,15 @@ def format_ranking_lines(
     leaders: list[LeaderRow],
     active: int,
 ) -> list[str]:
+    layout = apply_leader_gap_layout(leaders)
     lines = [f"Период (2-sana): {period}", f"Holat: {ref_date.isoformat()}", ""]
     lines.append("🏆 REYTING:")
-    for row in leaders:
+    if layout.gap_leader:
+        gl = layout.gap_leader
+        wt = f" · ⏱ {gl.work_time}" if gl.work_time and gl.work_time != "00:00" else ""
+        lines.append(f"🔥 ЛИДЕР — {gl.name} — {gl.score} ochko ({gl.pct}%){wt}")
+        lines.append("")
+    for row in layout.list_rows:
         medal = _MEDALS.get(row.rank, f"{row.rank}.")
         wt = f" · ⏱ {row.work_time}" if row.work_time and row.work_time != "00:00" else ""
         lines.append(f"{medal} {row.name} — {row.score} ochko ({row.pct}%){wt}")
