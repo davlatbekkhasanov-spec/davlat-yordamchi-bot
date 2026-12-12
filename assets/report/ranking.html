@@ -70,20 +70,24 @@
     <div class="section-block ranking-block-wow">
       <div class="section-bar section-bar-wow">ЖАМОА РЕЙТИНГИ · БАРЧА ХОДИМЛАР</div>
       {% if gap_leader %}
-      <div class="ranking-gap-leader ranking-gap-leader--dream" role="presentation">
+      <div class="ranking-gap-leader ranking-gap-leader--dream ranking-gap-leader--xl" role="presentation">
         <div class="ranking-gap-glow" aria-hidden="true"></div>
+        <div class="ranking-gap-glow ranking-gap-glow--gold" aria-hidden="true"></div>
         <div class="ranking-gap-accent-row">
           <span class="ranking-gap-flame" aria-hidden="true">🔥</span>
           <span class="ranking-gap-crown" aria-hidden="true">👑</span>
           <span class="ranking-gap-tag">ЛИДЕР ПЕРИОДА</span>
         </div>
         <div class="ranking-gap-main">
-          <div class="ranking-gap-avatar-ring">
-            {% if gap_leader.avatar_src %}
-            <img class="ranking-gap-avatar" src="{{ gap_leader.avatar_src }}" alt=""/>
-            {% else %}
-            <div class="ranking-gap-avatar ranking-gap-avatar--initials" aria-hidden="true">{{ gap_leader.initials }}</div>
-            {% endif %}
+          <div class="ranking-gap-avatar-stack">
+            <div class="ranking-gap-avatar-halo" aria-hidden="true"></div>
+            <div class="ranking-gap-avatar-ring">
+              {% if gap_leader.avatar_src %}
+              <img class="ranking-gap-avatar" src="{{ gap_leader.avatar_src }}" alt=""/>
+              {% else %}
+              <div class="ranking-gap-avatar ranking-gap-avatar--initials" aria-hidden="true">{{ gap_leader.initials }}</div>
+              {% endif %}
+            </div>
           </div>
           <div class="ranking-gap-body">
             <div class="ranking-gap-label">Лидер</div>

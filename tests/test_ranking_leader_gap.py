@@ -45,6 +45,8 @@ def test_html_includes_gap_leader_block():
     leaders = [_row(1, "L", 8139), _row(2, "S", 3775)]
     html = build_ranking_html("2026-12", date(2026, 12, 12), leaders, active=2)
     assert "ranking-gap-leader--dream" in html
+    assert "ranking-gap-leader--xl" in html
+    assert "ranking-gap-avatar-halo" in html
     assert "🔥" in html
     assert "👑" in html
     assert "Лидер" in html
