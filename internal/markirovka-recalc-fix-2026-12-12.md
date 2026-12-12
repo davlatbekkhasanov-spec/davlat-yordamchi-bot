@@ -29,12 +29,12 @@ Kutilgan (prod DB nusxasi):
 | Xodim | Taxminiy jami | Eslatma |
 |--------|---------------|---------|
 | Sagdullaev Yunus | ~11490 | Lider, gap > 2000 |
-| Azatova Dilnoza | ~6163 | `apply_ranking_target` → **6053** |
+| Azatova Dilnoza | **5701** (qo‘lda) | `ranking_adjustments`: +4268 va +450 (2026-12-12) |
 
 ## Prod amallar
 
 1. Hub deploy (PR).
-2. `python tools/apply_ranking_target.py --employee "Azatova Dilnoza" --period 2026-12 --target 6053 --ref-date 2026-12-12 --apply` (SSH, `/data/data.db`).
+2. `apply_ranking_target.py` — **target 5701** (2026-12-12 prod DB upload qilindi).
 3. Reyting PNG qayta yuborish / tekshirish.
 
 ## `ranking_adjustments`

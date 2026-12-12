@@ -66,7 +66,7 @@ async def ranking_total(employee: str, period: str, ref_date: date) -> tuple[int
     tg_set = tg_ids_for_employee(employee, employee_tg_map=tg_map)
     days = period_days_through(period, ref_date)
     bot_pts, _w = (
-        await _bot_points_in_period(tg_set, days, ref_date=ref)
+        await _bot_points_in_period(tg_set, days, ref_date=ref_date)
         if tg_set and days
         else (0, 0)
     )
