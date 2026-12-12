@@ -26,6 +26,16 @@ W, H = 1520, 2280
 M = 24
 FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
 
+MARKIROVKA_POZ_PER_POINT = 5
+
+
+def markirovka_points_from_poz(poz: int) -> int:
+    poz = int(poz or 0)
+    if poz <= 0:
+        return 0
+    return poz // MARKIROVKA_POZ_PER_POINT
+
+
 BOT_ORDER = (
     "omborga", "ombor", "yuk", "sklad", "mesta", "inventarizatsiya",
     "martekovka", "navbatchi", "ishxona", "faceid",
@@ -309,7 +319,7 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
     ombor: tugagan ariza (ta)
     yuk: poz
     sklad: sanaldi
-    mesta/inventarizatsiya/prihod/proverka/martekovka: poz
+    mesta/inventarizatsiya/prihod/proverka: poz; martekovka: floor(poz/5)
     ishxona: ochiq shikoyat × (−40); bartaraf/rad = 0
     faceid: ball= (vaqt asosida, o'zgarmagan)
     navbatchi: ball= (bot yuboradi, vaqt bonuslari satellite da olib tashlangan)
@@ -390,7 +400,8 @@ def score_bot_summary(key: str, summary: str) -> tuple[int, int]:
         if not poz:
             jami_m = re.search(r"jami\s*(\d+)", sl)
             poz = int(jami_m.group(1)) if jami_m else 0
-        return (poz, 0) if poz else (0, 0)
+        pts = markirovka_points_from_poz(poz)
+        return (pts, 0) if pts else (0, 0)
     return 0, 0
 
 
