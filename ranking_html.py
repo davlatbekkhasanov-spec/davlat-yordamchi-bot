@@ -12,6 +12,22 @@ from report_html import _css_text, _env, _logo_b64
 
 _MEDALS = {1: "1", 2: "2", 3: "3"}
 _TIERS = {1: "green-1", 2: "green-2", 3: "green-3"}
+BOTTOM_ZONE_SIZE = 3
+
+
+def split_ranking_bottom_zone(
+    rows: list[dict],
+    *,
+    size: int = BOTTOM_ZONE_SIZE,
+) -> tuple[list[dict], list[dict]]:
+    """Raqamli ro‘yxatdagi oxirgi `size` ta o‘rin — alohida qizil zona."""
+    if len(rows) <= size:
+        return list(rows), []
+    main = list(rows[:-size])
+    bottom = []
+    for r in rows[-size:]:
+        bottom.append({**r, "tier": "red-bottom", "medal": str(r["rank"])})
+    return main, bottom
 
 
 def build_ranking_html(
@@ -43,6 +59,8 @@ def build_ranking_html(
             }
         )
 
+    leaders_main, leaders_bottom = split_ranking_bottom_zone(rows)
+
     gap_leader_ctx = None
     if layout.gap_leader:
         gl = layout.gap_leader
@@ -73,7 +91,8 @@ def build_ranking_html(
         "top_score": top_score,
         "top_name": top_name,
         "total_score": total_score,
-        "leaders": rows,
+        "leaders": leaders_main,
+        "bottom_leaders": leaders_bottom,
         "gap_leader": gap_leader_ctx,
         "gap_leader_mode": layout.gap_leader is not None,
     }

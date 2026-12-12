@@ -134,6 +134,33 @@
           <div class="rank-pct holo-pct">{{ row.pct }}%</div>
         </div>
         {% endfor %}
+        {% if bottom_leaders %}
+        <div class="zone-header zone-red">НЕУДАЧНИКИ</div>
+        <div class="zone-sub zone-sub-red">Past ko‘rsatkich · {{ bottom_leaders[0].rank }}–{{ bottom_leaders[-1].rank }} o‘rin</div>
+        {% for row in bottom_leaders %}
+        <div class="rank-card rank-tier-{{ row.tier }}{% if row.zero %} is-zero{% endif %}">
+          <div class="rank-pos">
+            <span class="rank-medal rank-medal-red">{{ row.medal }}</span>
+          </div>
+          <div class="rank-info">
+            <div class="rank-name">{{ row.name }}</div>
+            <div class="rank-meta">
+              <span class="rank-score rank-score-red {{ row.score_cls }}">{{ row.score_text }} очко</span>
+              {% if row.work_time != "00:00" %}
+              <span class="rank-time">⏱ {{ row.work_time }}</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="rank-holo">
+            <div class="holo-track holo-track-red">
+              <div class="holo-fill holo-fill-red" style="width: {{ row.pct if row.pct > 0 else 2 }}%;"></div>
+              <div class="holo-shine"></div>
+            </div>
+          </div>
+          <div class="rank-pct holo-pct holo-pct-red">{{ row.pct }}%</div>
+        </div>
+        {% endfor %}
+        {% endif %}
       </div>
     </div>
 
