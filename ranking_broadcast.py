@@ -14,6 +14,8 @@ from ranking_adjustments import period_adjustment_net
 RANKING_PAUSED_EMPLOYEES: frozenset[str] = frozenset({
     "Rajabboev Pulat",
     "Mustafoev Abdullo",
+    "Shernazarov Tolib",
+    "Anvarov Daurbek",
 })
 
 
