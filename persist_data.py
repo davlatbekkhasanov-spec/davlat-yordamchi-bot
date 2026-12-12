@@ -132,7 +132,12 @@ def heal_sqlite_if_needed(db_path: str) -> bool:
                 candidates.append(os.path.join(backup_dir, name))
 
     app_root = os.path.dirname(os.path.abspath(__file__))
-    candidates.append(os.path.join(app_root, "assets", "emergency", "data.db"))
+    candidates.extend(
+        [
+            os.path.join(app_root, "assets", "emergency", "hub_emergency.sqlite"),
+            os.path.join(app_root, "assets", "emergency", "data.db"),
+        ]
+    )
 
     for src in candidates:
         if not os.path.isfile(src) or os.path.abspath(src) == path:
@@ -150,6 +155,27 @@ def heal_sqlite_if_needed(db_path: str) -> bool:
             return _integrity_ok(path)
         except OSError as exc:
             log.warning("DB heal xato %s: %s", src, exc)
+    emergency = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "assets",
+        "emergency",
+        "hub_emergency.sqlite",
+    )
+    if os.path.isfile(emergency) and os.path.abspath(emergency) != path:
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+            shutil.copy2(emergency, path)
+            for suffix in ("-wal", "-shm"):
+                try:
+                    os.remove(path + suffix)
+                except OSError:
+                    pass
+            if _integrity_ok(path):
+                log.warning("DB heal: majburiy emergency nusxa — %s", emergency)
+                return True
+        except OSError as exc:
+            log.warning("DB heal majburiy xato: %s", exc)
     log.critical("DB heal: tiklash manbasi topilmadi — %s", path)
     return False
 
